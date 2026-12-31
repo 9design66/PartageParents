@@ -2,12 +2,10 @@
 
 Appli perso pour les dépenses partagées entre deux parents : qui a payé quoi, et qui doit combien à qui. Elle remplace le tableau « AchatsTiago ».
 
-- Adresse prévue : https://partage.9design66.com
+- Adresse : https://tiago.9design66.com
 - Technique : PHP 8.1+ et MySQL/MariaDB, interface en JavaScript sans compilation, installable sur téléphone (PWA). Même modèle que Courses.
 
 ## Installation sur o2switch (première fois)
-
-L'ordre compte : le code d'abord, le sous-domaine ensuite.
 
 ### 1. Récupérer le code sur le serveur
 
@@ -26,11 +24,17 @@ L'ordre compte : le code d'abord, le sous-domaine ensuite.
    chmod 600 ~/.ssh/config
    ```
    Copier la ligne `ssh-ed25519 …` affichée dans GitHub, puis vérifier : `ssh -T git@github-partage` (répondre `yes` la première fois).
-2. Toujours dans le Terminal : `git clone git@github-partage:9design66/PartageParents.git ~/appli-partage`
+2. Toujours dans le Terminal (marche aussi si le dossier existe déjà) :
+   ```bash
+   mkdir -p ~/appli-partage && cd ~/appli-partage && git init -q
+   git remote add origin git@github-partage:9design66/PartageParents.git
+   git fetch origin && git checkout -f -B main --track origin/main
+   chmod -R u=rwX,go=rX . && mkdir -p storage/sessions && chmod 700 storage/sessions
+   ```
 
 ### 2. Sous-domaine
 
-cPanel → **Domaines** → créer `partage.9design66.com` avec comme racine **`appli-partage/public`**. Seul ce dossier est visible depuis le web. Vérifier que le certificat HTTPS couvre le sous-domaine.
+cPanel → **Domaines** → `tiago.9design66.com` → *Gérer* → racine du document : **`appli-partage/public`**. Seul ce dossier est visible depuis le web. Vérifier que le certificat HTTPS couvre le sous-domaine.
 
 ### 3. PHP
 
@@ -46,7 +50,7 @@ Copier `config/config.sample.php` en `config/config.php` et remplir la base, l'u
 
 ### 6. Créer son compte
 
-Ouvrir https://partage.9design66.com/install.php, entrer le code d'installation et créer son compte. Les lignes du tableau sont déjà là. La page se désactive ensuite toute seule.
+Ouvrir https://tiago.9design66.com/install.php, entrer le code d'installation et créer son compte. Les lignes du tableau sont déjà là. La page se désactive ensuite toute seule.
 
 ### 7. Inviter l'autre parent
 

@@ -11,7 +11,7 @@ return [
     // Titre affiché en haut de l'appli, une fois connecté
     'titre' => 'Comptes partagés',
     // Adresse du site et expéditeur des mails « Mot de passe oublié »
-    'url' => 'https://partage.9design66.com',
+    'url' => 'https://tiago.9design66.com',
     'email_expediteur' => 'partage@9design66.com',
     // Code demandé par install.php : en inventer un d'au moins 12 caractères.
     // Sans lui, n'importe qui pourrait créer le premier compte avant toi.

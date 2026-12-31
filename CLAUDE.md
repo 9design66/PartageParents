@@ -5,7 +5,7 @@ Lire en entier avant de modifier quoi que ce soit. Projet construit sur le modè
 ## Contexte
 
 - Appli de Frédéric (GitHub `9design66`) et de la mère de Tiago, séparés. Elle ne comprenait pas le tableau Google Sheets : **la clarté passe avant les fonctions**.
-- Hébergée chez o2switch, racine web = `public/`. Adresse prévue : https://partage.9design66.com. Le prénom de l'enfant n'apparaît ni dans l'adresse ni dans les fichiers publics (il vient de `config()['titre']`, après connexion).
+- Hébergée chez o2switch, racine web = `public/`. Adresse : https://tiago.9design66.com, dossier `appli-partage`. Les fichiers publics ne contiennent aucune donnée : le titre vient de `config()['titre']`, après connexion.
 - Il est à l'aise avec cPanel, mais ne code pas l'appli.
 
 ## Règles de calcul
