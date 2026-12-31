@@ -4,78 +4,82 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#ffcf33" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#2c2447" media="(prefers-color-scheme: dark)">
-  <title>Partage</title>
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1c1c1c" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-title" content="Dépenses">
+  <title>Suivi des dépenses partagées</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <link rel="stylesheet" href="/css/app.css">
 </head>
 <body class="page-seule">
-<div id="hors-ligne" role="status" hidden>Pas de réseau : voici la dernière copie, en lecture seule.</div>
+<div id="hors-ligne" role="status" hidden>Pas de réseau. Voici la dernière copie, en lecture seule.</div>
 
-<main id="porte"><h1>Partage</h1><p id="attente">Ouverture…</p><noscript>Cette appli a besoin de JavaScript.</noscript></main>
+<main id="porte"><span class="marque" aria-hidden="true"><i></i></span><h1>Suivi des dépenses partagées</h1><noscript>Cette appli a besoin de JavaScript.</noscript></main>
 
 <div id="appli" hidden>
-<header id="haut" class="bande">
-  <div class="nom"><span id="nom"></span>
-    <button type="button" id="b-compte" aria-label="Mon compte" title="Mon compte"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20.5c1.2-4 4.200-6 8-6s6.800 2 8 6"/></svg></button></div>
-  <h1 id="phrase" aria-live="polite"></h1>
-  <svg id="dessin" viewBox="0 -20 480 246" role="img" aria-labelledby="explique">
-    <ellipse cx="240" cy="215" rx="205" ry="7" fill="var(--ink)" opacity=".14"/>
-    <path d="M240 152 286 206q5 8-5 8h-82q-10 0-5-8z" fill="var(--ink)"/>
-    <path d="M240 152 286 206q5 8-5 8h-41z" fill="var(--hero)" opacity=".22"/>
-    <g id="planche">
-      <path d="M196 144v-34m-12 0h24M284 144v-34m-12 0h24" stroke="var(--bois)" stroke-width="7" stroke-linecap="round" fill="none"/>
-      <rect id="r-papa" x="42" width="132" rx="16" fill="var(--papa)"/><text x="108" font-size="20" font-weight="500" id="n-papa">Papa</text><text x="108" font-size="26" font-weight="600" id="v-papa"></text>
-      <rect id="r-maman" x="306" width="132" rx="16" fill="var(--maman)"/><text x="372" font-size="20" font-weight="500" id="n-maman">Maman</text><text x="372" font-size="26" font-weight="600" id="v-maman"></text>
-      <rect x="28" y="143" width="424" height="15" rx="7.5" fill="var(--bois)"/>
-      <circle cx="240" cy="150.5" r="5" fill="var(--hero)"/>
-    </g>
-  </svg>
-  <div class="texte">
-    <p id="explique"></p>
-    <div class="actions">
-      <button type="button" class="fort" id="b-ajout">Ajouter une dépense</button>
-      <button type="button" id="b-regle">Noter un remboursement</button>
-      <button type="button" id="b-recap">Récap à envoyer</button>
-    </div>
-  </div>
+<header id="haut">
+  <div id="entete" class="marge"><p>Suivi des dépenses partagées</p><button type="button" class="texte" id="b-menu">Menu</button></div>
+  <h1 id="phrase" class="marge" aria-live="polite"></h1>
+  <figure id="encres" class="marge">
+    <p class="papa" id="e-papa"></p>
+    <div id="plaque" aria-hidden="true"><span id="b-papa"></span><span id="b-maman"></span><span id="b-deux"></span><div id="reste"></div></div>
+    <p class="maman" id="e-maman"></p>
+  </figure>
+  <div class="marge"><div id="actions"><button type="button" class="plein" id="b-ajout">Ajouter une dépense</button><button type="button" id="b-regle">Rembourser</button></div></div>
 </header>
 
 <main>
-<section class="bande">
-  <div class="tete"><h2>À régler</h2><p class="doux" id="nb-ouvertes"></p></div>
-  <div id="liste"></div>
+<section class="marge"><div id="nouveau" hidden>
+  <h2>Depuis ta dernière visite</h2><ul id="l-nouveau"></ul>
+  <div class="rangee"><button type="button" id="b-vu">J’ai vu</button></div>
+</div></section>
+
+<section class="marge" id="ledger">
+  <div class="t"><h2 class="papa">Papa a payé</h2><h2 class="maman">Maman a payé</h2>
+    <div class="cote c-papa" id="l-papa"></div><div class="cote c-maman" id="l-maman"></div>
+    <p class="total"><span id="t-papa"></span></p><p class="total"><span id="t-maman"></span></p></div>
+  <p class="aide" id="aide-t">Touche une ligne pour la modifier ou y ajouter une note.</p>
 </section>
-<section class="bande" id="mensuel">
-  <div class="tete"><h2>Chaque mois</h2><p class="doux">Le montant reste modifiable avant d’enregistrer</p></div>
-  <div id="modeles"></div>
-</section>
-<section class="bande" id="inviter" hidden>
-  <h2 id="t-inviter"></h2>
-  <p>Envoie-lui un lien : elle ou il choisira son mot de passe et verra les mêmes comptes que toi.</p>
-  <button type="button" class="fort" id="b-inviter">Créer le lien</button>
-</section>
-<section class="bande" id="histoire">
-  <details><summary><h2>Déjà réglé</h2><span class="doux" id="nb-reglees"></span></summary>
-    <label for="cherche">Chercher une dépense</label><input id="cherche" type="search" placeholder="coiffeur, cadeau…" autocomplete="off">
-    <div id="lots"></div>
-  </details>
-  <details id="d-journal"><summary><h2>Derniers changements</h2></summary>
-    <p class="doux">Tout ce que l’un ou l’autre ajoute, modifie ou supprime s’affiche ici, pour les deux.</p>
-    <div id="journal"></div>
-  </details>
+
+<section class="marge"><div id="proposer" hidden>
+  <h2 id="t-proposer"></h2><p>Un message s’affiche sur ce téléphone, même quand l’appli est fermée.</p>
+  <div class="rangee"><button type="button" class="plein" id="b-alertes-oui">Activer les alertes</button><button type="button" class="texte" id="b-alertes-non">Pas maintenant</button></div>
+</div></section>
+
+<section class="marge" id="mensuel"><h2>Chaque mois</h2><div id="modeles"></div></section>
+
+<section class="marge"><div id="inviter" hidden>
+  <h2 id="t-inviter"></h2><p>Envoie un lien : l’autre parent choisit son mot de passe et voit les mêmes comptes que toi.</p>
+  <div class="rangee"><button type="button" class="plein" id="b-inviter">Créer le lien</button></div>
+</div></section>
+
+<section class="marge" id="archives">
+  <details id="d-reglees"><summary><h2 id="t-reglees">Déjà réglé</h2></summary>
+    <label for="cherche">Chercher une dépense</label><input id="cherche" type="search" placeholder="Coiffeur, cadeau" autocomplete="off">
+    <div id="lots"></div></details>
+  <details id="d-journal"><summary><h2>Derniers changements</h2></summary><div id="journal"></div></details>
 </section>
 </main>
 </div>
 
+<dialog id="dlg-menu" aria-labelledby="t-menu"><div class="pile">
+  <h2 id="t-menu">Menu</h2>
+  <div id="menu-liste">
+    <button type="button" id="m-recap">Envoyer un récap</button>
+    <button type="button" id="m-signaler">Signaler un problème ou une idée</button>
+    <button type="button" id="m-alertes">Alertes sur ce téléphone</button>
+    <button type="button" id="m-compte">Mon compte</button>
+  </div>
+  <div class="pied"><button type="button" data-fermer>Fermer</button></div>
+</div></dialog>
+
 <dialog id="dlg-depense" aria-labelledby="t-depense"><form id="f-depense" novalidate>
   <h2 id="t-depense"></h2>
-  <div><label for="objet">C’est pour quoi ?</label><input id="objet" maxlength="80" autocomplete="off" placeholder="Coiffeur, cadeau, cantine…"></div>
+  <div><label for="objet">C’est pour quoi ?</label><input id="objet" maxlength="80" autocomplete="off" placeholder="Coiffeur, cadeau, cantine"></div>
   <div class="paire">
-    <div><label for="montant">Montant (€)</label><input id="montant" inputmode="decimal" autocomplete="off" placeholder="0,00"></div>
+    <div><label for="montant">Montant en €</label><input id="montant" inputmode="decimal" autocomplete="off" placeholder="0,00"></div>
     <div><label for="date">Date</label><input id="date" type="date" min="2000-01-01" max="2099-12-31"></div>
   </div>
   <fieldset><legend>Qui a payé ?</legend><div class="choix deux">
@@ -87,36 +91,67 @@
     <label><input type="radio" name="partage" value="total"><span id="l-total"></span></label>
     <label><input type="radio" name="partage" value="aucun">Pas de partage, juste pour info</label>
   </div></fieldset>
-  <p class="resultat" id="resultat" role="status"></p>
-  <div><label for="note">Remarque (facultatif)</label><input id="note" maxlength="200" autocomplete="off"></div>
+  <div><label for="note">Note</label><textarea id="note" maxlength="1000" rows="3" placeholder="Une précision pour l’autre parent (facultatif)"></textarea></div>
   <label class="coche" id="z-mensuel"><input type="checkbox" id="mensuel-oui">Cette dépense revient chaque mois</label>
-  <p class="doux" id="auteur" hidden></p>
+  <p class="resultat" id="resultat" role="status"></p>
+  <p class="gris" id="auteur" hidden></p>
   <p class="erreur" role="alert" hidden></p>
-  <div class="pied"><button class="fort" type="submit">Enregistrer</button><button type="button" data-fermer>Annuler</button><button type="button" class="nu" id="b-suppr">Supprimer</button></div>
+  <div class="pied"><button class="plein" type="submit">Enregistrer</button><button type="button" data-fermer>Annuler</button><button type="button" class="texte" id="b-suppr">Supprimer</button></div>
+</form></dialog>
+
+<dialog id="dlg-note" aria-labelledby="t-note"><form id="f-note" novalidate>
+  <h2 id="t-note"></h2><p id="i-note" class="gris"></p>
+  <div><label for="note-seule">Note</label><textarea id="note-seule" maxlength="1000" rows="4" placeholder="Une précision pour l’autre parent"></textarea></div>
+  <p class="erreur" role="alert" hidden></p>
+  <div class="pied"><button class="plein" type="submit">Enregistrer</button><button type="button" data-fermer>Fermer</button><button type="button" class="texte" id="b-suppr-versement">Supprimer ce versement</button></div>
 </form></dialog>
 
 <dialog id="dlg-regler" aria-labelledby="t-regler"><form id="f-regler" novalidate>
   <h2 id="t-regler">Noter un remboursement</h2>
   <div class="paire">
-    <div><label for="r-montant">Montant (€)</label><input id="r-montant" inputmode="decimal" autocomplete="off"></div>
+    <div><label for="r-montant">Montant en €</label><input id="r-montant" inputmode="decimal" autocomplete="off"></div>
     <div><label for="r-date">Date</label><input id="r-date" type="date" min="2000-01-01" max="2099-12-31"></div>
   </div>
-  <div><label for="r-moyen">Comment ?</label><select id="r-moyen"><option>Virement</option><option>Wero</option><option>Espèces</option><option>Autre</option></select></div>
+  <fieldset><legend>Comment ?</legend><div class="choix deux" id="r-moyens">
+    <label><input type="radio" name="moyen" value="Virement">Virement</label><label><input type="radio" name="moyen" value="Wero">Wero</label>
+  </div><div class="choix deux suite">
+    <label><input type="radio" name="moyen" value="Espèces">Espèces</label><label><input type="radio" name="moyen" value="Autre">Autre</label>
+  </div></fieldset>
   <p class="resultat" id="r-resultat" role="status"></p>
   <p class="erreur" role="alert" hidden></p>
-  <div class="pied"><button class="fort" type="submit">Enregistrer</button><button type="button" data-fermer>Annuler</button></div>
+  <div class="pied"><button class="plein" type="submit">Enregistrer</button><button type="button" data-fermer>Annuler</button></div>
 </form></dialog>
+
+<dialog id="dlg-signaler" aria-labelledby="t-signaler"><div class="pile">
+  <h2 id="t-signaler">Signaler un problème ou une idée</h2>
+  <form id="f-signaler" novalidate>
+    <fieldset><legend>De quoi s’agit-il ?</legend><div class="choix deux">
+      <label><input type="radio" name="type" value="bug">Ça ne marche pas</label>
+      <label><input type="radio" name="type" value="idee">Une chose à changer</label>
+    </div></fieldset>
+    <div><label for="s-texte">Explique en quelques mots</label><textarea id="s-texte" maxlength="2000" rows="4" placeholder="Ce que tu faisais, ce qui s’est passé, ce que tu voudrais"></textarea></div>
+    <p class="erreur" role="alert" hidden></p>
+    <div class="pied"><button class="plein" type="submit">Envoyer</button><button type="button" data-fermer>Fermer</button></div>
+  </form>
+  <div id="l-signalements"></div>
+</div></dialog>
+
+<dialog id="dlg-alertes" aria-labelledby="t-alertes"><div class="pile">
+  <h2 id="t-alertes">Alertes sur ce téléphone</h2><p id="etat-alertes"></p>
+  <p class="erreur" role="alert" hidden></p>
+  <div class="pied"><button type="button" class="plein" id="b-alertes"></button><button type="button" data-fermer>Fermer</button></div>
+</div></dialog>
 
 <dialog id="dlg-copier" aria-labelledby="t-copier"><div class="pile">
   <h2 id="t-copier"></h2><p id="aide-copier"></p>
   <pre class="texte-copie" id="a-copier"></pre>
-  <div class="pied"><button type="button" class="fort" id="b-copier">Copier</button><button type="button" data-fermer>Fermer</button></div>
+  <div class="pied"><button type="button" class="plein" id="b-copier">Copier</button><button type="button" data-fermer>Fermer</button></div>
 </div></dialog>
 
 <dialog id="dlg-annuler" aria-labelledby="t-annuler"><div class="pile">
   <h2 id="t-annuler">Annuler ce remboursement ?</h2><p id="aide-annuler"></p>
   <p class="erreur" role="alert" hidden></p>
-  <div class="pied"><button type="button" class="fort" id="b-annuler">Oui, l’annuler</button><button type="button" data-fermer>Non, le garder</button></div>
+  <div class="pied"><button type="button" class="plein" id="b-annuler">Oui, l’annuler</button><button type="button" data-fermer>Non, le garder</button></div>
 </div></dialog>
 
 <dialog id="dlg-compte" aria-labelledby="t-compte"><div class="pile" id="compte"></div></dialog>

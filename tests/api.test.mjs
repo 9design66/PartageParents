@@ -1,5 +1,5 @@
 // node tests/api.test.mjs : installation, droits, calcul et sécurité, sur une base LOCALE VIDE.
-// Prérequis : config/config.php local (code_installation 'code-de-test-123') et
+// Prérequis : config/config.php local (code_installation 'code-de-test-123', 'debug' et 'alertes_test' à true) et
 // PHP_CLI_SERVER_WORKERS=6 php -S 127.0.0.1:8080 -t public tools/dev-router.php
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -31,7 +31,7 @@ assert.match(h, /déjà installée/); ok('seconde installation refusée');
 
 // Sans connexion : rien
 const x = new Client();
-for (const [m, c] of [['GET', 'etat'], ['GET', 'export'], ['POST', 'depenses'], ['PUT', 'depenses/1'], ['DELETE', 'depenses/25'], ['POST', 'depenses/25/restaurer'], ['POST', 'reglements'], ['DELETE', 'reglements/1'], ['POST', 'modeles'], ['DELETE', 'modeles/1'], ['POST', 'invitation'], ['PUT', 'mon-email'], ['POST', 'mot-de-passe'], ['POST', 'logout']])
+for (const [m, c] of [['GET', 'etat'], ['GET', 'export'], ['POST', 'depenses'], ['PUT', 'depenses/1'], ['DELETE', 'depenses/25'], ['POST', 'depenses/25/restaurer'], ['POST', 'reglements'], ['DELETE', 'reglements/1'], ['POST', 'modeles'], ['DELETE', 'modeles/1'], ['POST', 'invitation'], ['PUT', 'mon-email'], ['POST', 'mot-de-passe'], ['POST', 'logout'], ['PUT', 'depenses/25/note'], ['GET', 'nouveautes'], ['POST', 'vu'], ['GET', 'alertes'], ['POST', 'alertes'], ['DELETE', 'alertes'], ['POST', 'signalements'], ['PUT', 'signalements/1']])
   assert.equal((await x.req(m, c)).s, 401, `${m} ${c}`);
 ok('toutes les routes privées refusent un inconnu');
 assert.equal((await x.req('GET', 'me')).d.utilisateur, null);
@@ -68,7 +68,7 @@ const d1 = dep({ objet: 'Cantine <b>', montant: 4551, payeur: 'maman' });
 const id = (await m2.req('POST', 'depenses', d1)).d.id;
 assert.equal((await m2.req('POST', 'depenses', d1)).d.id, id);
 e = (await papa.req('GET', 'etat')).d; assert.equal(ouv(e), 4); assert.equal(sommes(e), 3192 - 2276); ok('envoi répété : pas de doublon, l’autre parent voit la ligne');
-for (const f of [{ montant: 0 }, { montant: -5 }, { montant: 10.5 }, { montant: '100' }, { montant: 1e12 }, { payeur: 'voisin' }, { partage: 'x' }, { date: '2027-02-30' }, { date: ['a'] }, { objet: '' }, { objet: 'x'.repeat(81) }, { objet: ['a'] }, { note: 'x'.repeat(201) }, { cle: 'x' }, { mois: '2027-13' }])
+for (const f of [{ montant: 0 }, { montant: -5 }, { montant: 10.5 }, { montant: '100' }, { montant: 1e12 }, { payeur: 'voisin' }, { partage: 'x' }, { date: '2027-02-30' }, { date: ['a'] }, { objet: '' }, { objet: 'x'.repeat(81) }, { objet: ['a'] }, { note: 'x'.repeat(1001) }, { note: ['a'] }, { cle: 'x' }, { mois: '2027-13' }])
   assert.equal((await papa.req('POST', 'depenses', dep(f))).s, 400, JSON.stringify(f));
 assert.equal((await papa.req('POST', 'depenses', '{"a":')).s, 400);
 assert.equal((await papa.req('POST', 'depenses', dep({ note: 'x'.repeat(30000) }))).s, 413); ok('saisies invalides refusées');
@@ -87,6 +87,59 @@ e = (await papa.req('GET', 'etat')).d; assert.equal(e.modeles[0].dernier, '2027-
 e = (await m2.req('GET', 'etat')).d;
 assert.ok(e.journal.some((j) => j.parent === 'papa' && j.texte === 'a modifié « Cantine <b> » : montant 45,51 € → 50,00 €'), JSON.stringify(e.journal));
 assert.ok(e.journal.some((j) => j.parent === 'papa' && j.texte.startsWith('a supprimé « Cantine'))); ok('chaque changement est visible de l’autre parent');
+
+// Notes : plusieurs lignes, et aussi sur une ligne déjà réglée, sans toucher au calcul
+await papa.req('PUT', 'depenses/1/note', { note: 'Première ligne\r\nDeuxième \u0007 ligne' });
+let ln = (await m2.req('GET', 'etat')).d.depenses.find((l) => l.id === 1);
+assert.equal(ln.note, 'Première ligne\nDeuxième   ligne'); assert.equal(ln.reglement_id, 1); assert.equal(ln.montant, 8500);
+await papa.req('PUT', 'depenses/1/note', { note: '' }); assert.equal((await m2.req('GET', 'etat')).d.depenses.find((l) => l.id === 1).note, null); ok('note sur une ligne réglée, retours à la ligne gardés');
+
+// Nouveautés : celles de l'autre seulement, jusqu'à « J'ai vu »
+let nv = (await m2.req('GET', 'nouveautes')).d.nouveautes;
+assert.ok(nv.length > 0 && nv.every((n) => n.parent === 'papa'));
+await m2.req('POST', 'vu', { id: nv[0].id }); assert.equal((await m2.req('GET', 'nouveautes')).d.nouveautes.length, 0);
+await m2.req('POST', 'vu', { id: 1 }); assert.equal((await m2.req('GET', 'nouveautes')).d.nouveautes.length, 0);
+await m2.req('POST', 'vu', { id: 9999999 }); // un numéro inventé ne masque pas les changements à venir
+
+// Signalements
+assert.equal((await m2.req('POST', 'signalements', { type: 'x', texte: 'a' })).s, 400);
+assert.equal((await m2.req('POST', 'signalements', { type: 'bug', texte: ' ' })).s, 400);
+assert.equal((await m2.req('POST', 'signalements', { type: 'bug', texte: 'Le bouton\nne marche pas', contexte: 'Version test' })).s, 201);
+let sg = (await papa.req('GET', 'etat')).d.signalements; assert.equal(sg.length, 1); assert.equal(sg[0].parent, 'maman'); assert.equal(sg[0].texte, 'Le bouton\nne marche pas');
+await papa.req('PUT', `signalements/${sg[0].id}`, { traite: true }); assert.equal(+(await m2.req('GET', 'etat')).d.signalements[0].traite, 1); ok('signalements : envoi, suivi et validation');
+
+// Alertes : adresses autorisées seulement, message vide, signature valable, abonnement expiré effacé
+{
+  const { createServer } = await import('node:http');
+  const { webcrypto } = await import('node:crypto');
+  const recus = [];
+  const srv = createServer((q_, r_) => { let c = ''; q_.on('data', (x_) => { c += x_; }); q_.on('end', () => { recus.push({ url: q_.url, m: q_.method, h: q_.headers, c }); r_.writeHead(q_.url === '/perime' ? 410 : 201); r_.end(); }); });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const { cle } = (await m2.req('GET', 'alertes')).d;
+  assert.equal(Buffer.from(cle, 'base64url').length, 65); assert.equal((await papa.req('GET', 'alertes')).d.cle, cle);
+  for (const adresse of ['http://fcm.googleapis.com/a', 'https://exemple.fr/a', 'https://fcm.googleapis.com.exemple.fr/a', 'https://fcm.googleapis.com@exemple.fr/a', 'https://fcm.googleapis.com:8443/a', 'https://127.0.0.1/a', 'https://localhost/a', 'file:///etc/passwd', 'gopher://push.apple.com/', 'https://fcm.googleapis.com\\@exemple.fr/', 'https://fcm.googleapis.com/a b', 'x'.repeat(2000), null, ['a']])
+    assert.equal((await m2.req('POST', 'alertes', { adresse })).s, 400, String(adresse));
+  for (const adresse of ['https://fcm.googleapis.com/fcm/send/abc:DEF', 'https://web.push.apple.com/QAbc', 'https://updates.push.services.mozilla.com/wpush/v2/gAAA'])
+    { assert.equal((await m2.req('POST', 'alertes', { adresse })).s, 201, adresse); assert.equal((await m2.req('DELETE', 'alertes', { adresse })).s, 200); }
+  for (const u of ['/maman', '/perime']) assert.equal((await m2.req('POST', 'alertes', { adresse: base + u })).s, 201);
+  await papa.req('POST', 'alertes', { adresse: base + '/papa' });
+  const prov = (await papa.req('POST', 'depenses', dep({ objet: 'Alerte', partage: 'aucun' }))).d.id;
+  await new Promise((r) => setTimeout(r, 900));
+  assert.deepEqual(recus.map((r) => r.url).sort(), ['/maman', '/perime']); ok('alerte envoyée à l’autre parent, pas à l’auteur');
+  const r = recus.find((x_) => x_.url === '/maman'); assert.equal(r.c, ''); assert.equal(r.m, 'POST'); assert.equal(r.h.ttl, '86400');
+  const [, t, k] = r.h.authorization.match(/^vapid t=(\S+), k=(\S+)$/); assert.equal(k, cle);
+  const [e_, p_, g_] = t.split('.'), pj = JSON.parse(Buffer.from(p_, 'base64url')); assert.equal(pj.aud, base); assert.match(pj.sub, /^mailto:.+@/); assert.ok(pj.exp > Date.now() / 1000 && pj.exp < Date.now() / 1000 + 86400);
+  const pk = await webcrypto.subtle.importKey('raw', Buffer.from(cle, 'base64url'), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+  assert.ok(await webcrypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pk, Buffer.from(g_, 'base64url'), Buffer.from(`${e_}.${p_}`))); ok('alerte vide (rien ne passe par Google ou Apple) et signature valable');
+  recus.length = 0; await papa.req('DELETE', `depenses/${prov}`); await new Promise((r_) => setTimeout(r_, 900));
+  assert.deepEqual(recus.map((x_) => x_.url), ['/maman']); ok('appareil désabonné oublié tout seul');
+  recus.length = 0; assert.equal((await papa.req('PUT', 'depenses/1', { ...dep(), version: 1 })).s, 409); await new Promise((r_) => setTimeout(r_, 500)); assert.equal(recus.length, 0); ok('pas d’alerte si rien n’a changé');
+  assert.ok((await m2.req('GET', 'nouveautes')).d.nouveautes.some((n) => n.texte.includes('Alerte')));
+  srv.close();
+  recus.length = 0; assert.equal((await papa.req('PUT', 'depenses/1/note', { note: 'x' })).s, 200); ok('service d’alerte injoignable : la modification passe quand même');
+  await m2.req('DELETE', 'alertes', { adresse: base + '/maman' }); await papa.req('DELETE', 'alertes', { adresse: base + '/papa' });
+}
 
 // Remboursements : solde = 3192 - 2500 + 1650 = 2342, dû par Maman
 assert.equal(sommes(e), 2342);
@@ -140,8 +193,26 @@ assert.equal((await new Client().req('POST', 'login', { identifiant: 'fred', mot
 const { readdirSync } = await import('node:fs');
 const sessions = () => readdirSync(new URL('../storage/sessions', import.meta.url)).length;
 const nb = sessions();
-for (let i = 0; i < 20; i++) { const v_ = new Client(); if (i % 2) v_.cookie = 'partage_sid=' + randomUUID().replaceAll('-', ''); await v_.req('GET', 'me'); }
+for (let i = 0; i < 20; i++) { const v_ = new Client(); if (i % 2) v_.cookie = 'tiagoparents_sid=' + randomUUID().replaceAll('-', ''); await v_.req('GET', 'me'); }
 assert.equal(sessions(), nb); ok('un visiteur ne crée pas de session sur le serveur');
+
+// Service worker : l'alerte vide va chercher son texte ; sans session, message général
+{
+  const { runInNewContext } = await import('node:vm');
+  const code = await (await fetch(URL_ + '/sw.php')).text();
+  const recevoir = async (reponse) => {
+    const ecoute = {}, vues = [];
+    const self = { addEventListener: (n_, f) => { ecoute[n_] = f; }, registration: { showNotification: async (t, o) => vues.push([t, o.body]) }, navigator: { setAppBadge: async () => {} }, skipWaiting() {}, clients: {} };
+    runInNewContext(code, { self, caches: {}, location: { origin: URL_ }, fetch: reponse, Request, URL });
+    let fini; ecoute.push({ waitUntil: (p) => { fini = p; } }); await fini;
+    return vues[0];
+  };
+  const json = (nouveautes) => async () => ({ ok: true, json: async () => ({ nouveautes }) });
+  assert.deepEqual(await recevoir(json([{ parent: 'maman', texte: 'a ajouté « Coiffeur »' }])), ['Maman a ajouté « Coiffeur »', 'Suivi des dépenses partagées']);
+  assert.deepEqual(await recevoir(json([{ parent: 'papa', texte: 'b' }, { parent: 'papa', texte: 'a' }, { parent: 'papa', texte: 'c' }])), ['Papa b', 'et 2 autres changements']);
+  assert.match((await recevoir(async () => ({ ok: false })))[1], /du nouveau/);
+  assert.match((await recevoir(async () => { throw new Error('réseau'); }))[1], /du nouveau/); ok('alerte affichée sur le téléphone, avec ou sans réseau');
+}
 
 const page = await fetch(URL_ + '/'); assert.match(page.headers.get('content-security-policy'), /default-src 'none'/); ok('en-têtes de sécurité');
 console.log(`\n${n} vérifications réussies`);

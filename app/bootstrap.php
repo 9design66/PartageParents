@@ -140,7 +140,7 @@ function en_https(): bool
 /** « __Host- » : le navigateur refuse que ce cookie soit posé par un autre sous-domaine */
 function nom_session(): string
 {
-    return en_https() ? '__Host-partage' : 'partage_sid';
+    return en_https() ? '__Host-tiagoparents' : 'tiagoparents_sid';
 }
 
 function start_session(): void

@@ -46,17 +46,17 @@ function acces_trouver(string $jeton): ?array
 function acces_envoyer(array $u, string $lien): void
 {
     $de = (string)config()['email_expediteur'];
-    $texte = "Bonjour,\n\nPour choisir un nouveau mot de passe pour l'appli Partage, ouvre ce lien :\n\n$lien\n\n"
+    $texte = "Bonjour,\n\nPour choisir un nouveau mot de passe pour le suivi des dépenses partagées, ouvre ce lien :\n\n$lien\n\n"
         . 'Il est valable ' . DUREE_MDP . " minutes et ne sert qu'une fois.\nTon identifiant : {$u['identifiant']}\n\n"
         . "Si tu n'as rien demandé, ignore ce message : ton mot de passe ne change pas.\n";
     $ok = mail(
         $u['email'],
-        mb_encode_mimeheader('Partage : nouveau mot de passe', 'UTF-8'),
+        mb_encode_mimeheader('Dépenses partagées : nouveau mot de passe', 'UTF-8'),
         chunk_split(base64_encode($texte)),
-        ['From' => "Partage <$de>", 'MIME-Version' => '1.0', 'Content-Type' => 'text/plain; charset=utf-8', 'Content-Transfer-Encoding' => 'base64'],
+        ['From' => "Depenses partagees <$de>", 'MIME-Version' => '1.0', 'Content-Type' => 'text/plain; charset=utf-8', 'Content-Transfer-Encoding' => 'base64'],
         '-f' . $de
     );
     if (!$ok) {
-        error_log('[partage] mail non envoyé (compte ' . $u['id'] . ')');
+        error_log('[tiagoparents] mail non envoyé (compte ' . $u['id'] . ')');
     }
 }

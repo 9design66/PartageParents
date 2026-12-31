@@ -57,7 +57,7 @@ try {
     }
 } catch (Throwable $e) {
     // le détail va dans le journal du serveur, pas à l'écran (cette page est publique)
-    error_log('[partage] installation : ' . $e->getMessage());
+    error_log('[tiagoparents] installation : ' . $e->getMessage());
     $etat = 'bloquee';
     $erreurs[] = match ((int)($e instanceof PDOException ? ($e->errorInfo[1] ?? $e->getCode()) : 0)) {
         1045 => 'La base refuse la connexion : vérifie l’utilisateur et le mot de passe MySQL dans config.php.',
@@ -73,11 +73,12 @@ try {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Installation · Partage</title>
+<title>Installation, suivi des dépenses partagées</title>
 <link rel="stylesheet" href="/css/app.css">
 </head>
 <body class="page-seule">
-<h1>Installation de Partage</h1>
+<span class="marque" aria-hidden="true"><i></i></span>
+<h1>Installer le suivi des dépenses partagées</h1>
 <?php foreach ($erreurs as $e): ?><p class="erreur"><?= $h($e) ?></p><?php endforeach; ?>
 
 <?php if ($etat === 'finie'): ?>
@@ -93,7 +94,7 @@ try {
     <div><label for="identifiant">Identifiant</label><input id="identifiant" name="identifiant" required autocapitalize="none" value="<?= $h($champ('identifiant')) ?>"></div>
     <div><label for="mot_de_passe">Mot de passe (<?= MDP_MIN ?> caractères minimum)</label><input id="mot_de_passe" name="mot_de_passe" type="password" required minlength="<?= MDP_MIN ?>" maxlength="<?= MDP_MAX ?>" autocomplete="new-password"></div>
     <div><label for="email">E-mail de secours, pour retrouver ton mot de passe (facultatif)</label><input id="email" name="email" type="email" value="<?= $h($champ('email')) ?>"></div>
-    <button class="fort" type="submit">Créer mon compte</button>
+    <button class="plein" type="submit">Créer mon compte</button>
   </form>
 <?php endif; ?>
 </body>

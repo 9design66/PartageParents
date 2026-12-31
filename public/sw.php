@@ -1,5 +1,5 @@
 <?php
-// Service worker : permet d'ouvrir l'appli sans réseau.
+// Service worker : ouvre l'appli sans réseau et affiche les alertes.
 // Servi par PHP pour reprendre automatiquement le numéro de version de l'appli.
 require __DIR__ . '/../app/version.php';
 header('Content-Type: application/javascript; charset=utf-8');
@@ -7,11 +7,11 @@ header('Cache-Control: no-cache');
 header('Service-Worker-Allowed: /');
 ?>
 const VERSION = <?= json_encode(APP_VERSION) ?>;
-const CACHE = 'partage-' + VERSION;
+const CACHE = 'tiagoparents-' + VERSION;
 const FICHIERS = [
-  '/', '/index.html', '/css/app.css', '/manifest.webmanifest', '/fonts/rubik.woff2',
-  '/js/main.js', '/js/api.js', '/js/ui.js', '/js/calcul.js', '/js/compte.js',
-  '/icons/icon-192.png', '/icons/icon-512.png',
+  '/', '/index.html', '/css/app.css', '/manifest.webmanifest', '/fonts/archivo.woff2',
+  '/js/main.js', '/js/api.js', '/js/ui.js', '/js/calcul.js', '/js/compte.js', '/js/alertes.js', '/js/signaler.js',
+  '/icons/icon-192.png', '/icons/icon-512.png', '/icons/alerte.png',
 ];
 
 self.addEventListener('install', (e) => {
@@ -19,7 +19,7 @@ self.addEventListener('install', (e) => {
 });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('partage-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', (e) => {
@@ -30,4 +30,27 @@ self.addEventListener('fetch', (e) => {
   // Page et fichiers : cache d'abord. Le cache porte le numéro de version, donc il est remplacé à chaque mise en ligne.
   const cle = e.request.mode === 'navigate' ? '/index.html' : e.request;
   e.respondWith(caches.match(cle).then((r) => r || fetch(e.request)));
+});
+
+// L'alerte reçue est vide : le téléphone vient chercher le texte ici, avec la session du parent.
+self.addEventListener('push', (e) => {
+  e.waitUntil((async () => {
+    let titre = 'Dépenses partagées', texte = 'Il y a du nouveau. Ouvre l’appli pour voir.';
+    try {
+      const r = await fetch('/api/nouveautes', { credentials: 'same-origin', cache: 'no-store' });
+      const n = r.ok ? (await r.json()).nouveautes : [];
+      if (n.length) {
+        const nom = { papa: 'Papa', maman: 'Maman' }[n[0].parent];
+        titre = `${nom} ${n[0].texte}`;
+        texte = n.length > 1 ? `et ${n.length - 1} autre${n.length > 2 ? 's changements' : ' changement'}` : 'Suivi des dépenses partagées';
+        self.navigator.setAppBadge?.(n.length).catch(() => {});
+      }
+    } catch { /* sans réseau ou déconnecté : message général */ }
+    await self.registration.showNotification(titre, { body: texte, tag: 'depenses', renotify: true, icon: '/icons/icon-192.png', badge: '/icons/alerte.png', lang: 'fr' });
+  })());
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((c) => (c[0] ? c[0].focus() : self.clients.openWindow('/'))));
 });

@@ -1,5 +1,6 @@
 // Connexion, mot de passe oublié, lien d'accès (invitation ou réinitialisation), fenêtre « Mon compte ».
 import { api, setCsrf } from './api.js';
+import { couper } from './alertes.js';
 import { $, NOM, champMdp, erreurDans, esc, surEnvoi, toast } from './ui.js';
 
 const porte = () => $('porte');
@@ -11,11 +12,11 @@ function ecran(html) {
 }
 
 export function connexion(apres, identifiant = '') {
-  ecran(`<img class="logo" src="/icons/icon-192.png" alt=""><h1>Partage</h1><p>Les dépenses de votre enfant, et qui doit combien à qui.</p>
+  ecran(`<span class="marque" aria-hidden="true"><i></i></span><h1>Suivi des dépenses partagées</h1>
     <form><div><label for="identifiant">Identifiant</label><input id="identifiant" autocomplete="username" autocapitalize="none" required value="${esc(identifiant)}"></div>
     ${champMdp('mdp', 'Mot de passe', 'current-password')}
     <p class="erreur" role="alert" hidden></p>
-    <div class="pied"><button class="fort" type="submit">Se connecter</button><button type="button" class="nu" id="oublie">Mot de passe oublié ?</button></div></form>`);
+    <div class="pied"><button class="plein" type="submit">Se connecter</button><button type="button" class="texte" id="oublie">Mot de passe oublié ?</button></div></form>`);
   surEnvoi(porte().querySelector('form'), async () => {
     setCsrf((await api('POST', 'login', { identifiant: $('identifiant').value, mot_de_passe: $('mdp').value })).csrf);
     await apres();
@@ -27,12 +28,12 @@ function oublie(apres, identifiant) {
   ecran(`<h1>Mot de passe oublié</h1><p>Tu vas recevoir un lien pour en choisir un nouveau, à l’adresse e-mail enregistrée dans ton compte.</p>
     <form><div><label for="identifiant">Identifiant ou adresse e-mail</label><input id="identifiant" autocomplete="username" autocapitalize="none" required value="${esc(identifiant)}"></div>
     <p class="erreur" role="alert" hidden></p>
-    <div class="pied"><button class="fort" type="submit">Envoyer le lien</button><button type="button" id="retour">Retour</button></div></form>`);
+    <div class="pied"><button class="plein" type="submit">Envoyer le lien</button><button type="button" id="retour">Retour</button></div></form>`);
   $('retour').onclick = () => connexion(apres, identifiant);
   surEnvoi(porte().querySelector('form'), async () => {
     await api('POST', 'mot-de-passe-oublie', { identifiant: $('identifiant').value });
     ecran(`<h1>Regarde tes mails</h1><p>Si ce compte existe et a une adresse e-mail, le lien vient de partir. Il est valable une heure. Rien reçu ? Regarde dans les spams.</p>
-      <div class="pile"><button type="button" class="fort" id="retour">Retour à la connexion</button></div>`);
+      <div class="pile"><button type="button" class="plein" id="retour">Retour à la connexion</button></div>`);
     $('retour').onclick = () => connexion(apres);
   });
 }
@@ -47,7 +48,7 @@ export function jetonDuLien() {
 export async function ouvrirLien(jeton, apres) {
   let a;
   try { a = await api('POST', 'acces/verifier', { jeton }); } catch (e) {
-    ecran(`<h1>Lien inutilisable</h1><p>${esc(e.message)}</p><div class="pile"><button type="button" class="fort" id="retour">Continuer</button></div>`);
+    ecran(`<h1>Lien inutilisable</h1><p>${esc(e.message)}</p><div class="pile"><button type="button" class="plein" id="retour">Continuer</button></div>`);
     $('retour').onclick = apres;
     return;
   }
@@ -58,7 +59,7 @@ export async function ouvrirLien(jeton, apres) {
     ${champMdp('mdp', 'Mot de passe (8 caractères minimum)', 'new-password', 8)}
     ${inv ? '<div><label for="email">Ton e-mail, pour retrouver ton mot de passe (facultatif)</label><input id="email" type="email" autocomplete="email"></div>' : ''}
     <p class="erreur" role="alert" hidden></p>
-    <button class="fort" type="submit">${inv ? 'Voir les comptes' : 'Enregistrer'}</button></form>`);
+    <button class="plein" type="submit">${inv ? 'Voir les comptes' : 'Enregistrer'}</button></form>`);
   surEnvoi(porte().querySelector('form'), async () => {
     setCsrf((await api('POST', 'acces', { jeton, nouveau: $('mdp').value, ...(inv && { identifiant: $('identifiant').value, email: $('email').value }) })).csrf);
     await apres();
@@ -68,15 +69,15 @@ export async function ouvrirLien(jeton, apres) {
 export function fenetreCompte(S, quitter) {
   const u = S.utilisateur, d = $('dlg-compte');
   $('compte').innerHTML = `<h2 id="t-compte">${esc(NOM[u.parent])}</h2><p>Tu te connectes avec l’identifiant « ${esc(u.identifiant)} ».</p>
-    <section><h3>E-mail de secours</h3><p class="doux">${u.email ? `Actuel : ${esc(u.email)}` : 'Aucun. Sans lui, un mot de passe oublié ne peut pas être récupéré.'}</p>
+    <section><h3>E-mail de secours</h3><p class="gris">${u.email ? `Actuel : ${esc(u.email)}` : 'Aucun. Sans lui, un mot de passe oublié ne peut pas être récupéré.'}</p>
       <form id="f-email"><div><label for="c-email">Adresse e-mail</label><input id="c-email" type="email" autocomplete="email" value="${esc(u.email)}"></div>
       ${champMdp('c-mdp1', 'Mot de passe actuel', 'current-password')}<p class="erreur" role="alert" hidden></p><div><button type="submit">Enregistrer l’e-mail</button></div></form></section>
     <section><h3>Changer de mot de passe</h3>
       <form id="f-mdp">${champMdp('c-mdp2', 'Mot de passe actuel', 'current-password')}${champMdp('c-neuf', 'Nouveau (8 caractères minimum)', 'new-password', 8)}
       <p class="erreur" role="alert" hidden></p><div><button type="submit">Changer</button></div></form></section>
-    <section><h3>Installer sur le téléphone</h3><p>Android (Chrome) : menu ⋮, puis « Installer l’application ». iPhone (Safari) : bouton Partager, puis « Sur l’écran d’accueil ».</p></section>
+    <section><h3>Installer sur le téléphone</h3><p>Android, dans Chrome : menu ⋮, puis « Installer l’application ». iPhone, dans Safari : bouton Partager, puis « Sur l’écran d’accueil ».</p></section>
     <section><h3>Garder une copie</h3><p>Toutes les lignes dans un fichier pour Excel ou Google Sheets.</p><a class="bouton" href="/api/export" download>Télécharger le tableau</a></section>
-    <div class="pied"><button type="button" class="fort" data-fermer>Fermer</button><button type="button" id="b-quitter">Se déconnecter</button></div><p class="doux">Version ${esc(S.version)}</p>`;
+    <div class="pied"><button type="button" class="plein" data-fermer>Fermer</button><button type="button" id="b-quitter">Se déconnecter</button></div><p class="gris">Version ${esc(S.version)}</p>`;
   surEnvoi($('f-email'), async () => {
     const email = $('c-email').value.trim();
     await api('PUT', 'mon-email', { email, mot_de_passe: $('c-mdp1').value });
@@ -90,7 +91,7 @@ export function fenetreCompte(S, quitter) {
     toast('Mot de passe changé');
   });
   $('b-quitter').onclick = async () => {
-    try { await api('POST', 'logout'); d.close(); quitter(); } catch (e) { erreurDans(null, e.message); }
+    try { await couper().catch(() => {}); await api('POST', 'logout'); d.close(); quitter(); } catch (e) { erreurDans(null, e.message); }
   };
   d.showModal();
 }

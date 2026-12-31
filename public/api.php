@@ -10,6 +10,7 @@ declare(strict_types=1);
 require __DIR__ . '/../app/bootstrap.php';
 require __DIR__ . '/../app/calcul.php';
 require __DIR__ . '/../app/acces.php';
+require __DIR__ . '/../app/alertes.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
@@ -57,6 +58,24 @@ function texte(string $cle, int $max, bool $obligatoire = false): ?string
         fail("Champ invalide : $cle");
     }
     $v = trim((string)preg_replace('/[\s\p{Cc}]+/u', ' ', $v ?? ''));
+    if ($v === '') {
+        return $obligatoire ? fail("Champ manquant : $cle") : null;
+    }
+    if (mb_strlen($v) > $max) {
+        fail("Texte trop long ($max caractères maximum).");
+    }
+    return $v;
+}
+
+/** Texte sur plusieurs lignes : les retours à la ligne sont gardés. */
+function texte_long(string $cle, int $max, bool $obligatoire = false): ?string
+{
+    $v = body()[$cle] ?? null;
+    if ($v !== null && !is_string($v)) {
+        fail("Champ invalide : $cle");
+    }
+    $v = preg_replace(['/\r\n?/', '/[^\P{Cc}\n]/u', '/\n{3,}/'], ["\n", ' ', "\n\n"], $v ?? '');
+    $v = trim((string)$v);
     if ($v === '') {
         return $obligatoire ? fail("Champ manquant : $cle") : null;
     }
@@ -276,7 +295,8 @@ function r_acces_utiliser(): void
             if (q('SELECT 1 FROM utilisateurs WHERE identifiant = ? AND id <> ?', [$id, $a['utilisateur_id']])->fetchColumn()) {
                 fail('Cet identifiant est déjà pris.');
             }
-            q('UPDATE utilisateurs SET identifiant = ?, email = ? WHERE id = ?', [$id, email_du_corps(), $a['utilisateur_id']]);
+            // les changements d'avant son arrivée ne sont pas des nouveautés
+            q('UPDATE utilisateurs SET identifiant = ?, email = ?, journal_vu = (SELECT COALESCE(MAX(id), 0) FROM journal) WHERE id = ?', [$id, email_du_corps(), $a['utilisateur_id']]);
         }
         q('UPDATE utilisateurs SET mot_de_passe = ?, mdp_change_le = ? WHERE id = ?', [$hash, time(), $a['utilisateur_id']]);
         acces_annuler((int)$a['utilisateur_id']); // les autres liens encore valables
@@ -312,6 +332,12 @@ function euros(int $c): string
 function noter(string $texte): void
 {
     q('INSERT INTO journal (utilisateur_id, texte) VALUES (?, ?)', [current_user()['id'], mb_substr($texte, 0, 500)]);
+    prevenir_autre((int)current_user()['id']);
+}
+
+function extrait(string $v): string
+{
+    return mb_strimwidth(str_replace("\n", ' ', $v), 0, 90, '…');
 }
 
 /** « montant 18,00 € → 20,00 €, payé par Maman → Papa » */
@@ -320,9 +346,9 @@ function differences(array $avant, array $apres): string
     $partage = ['moitie' => 'moitié-moitié', 'total' => 'à rembourser en entier', 'aucun' => 'pas de partage'];
     $dire = [
         'objet' => fn($v) => "« $v »", 'montant' => fn($v) => euros((int)$v), 'payeur' => fn($v) => ucfirst($v), 'partage' => fn($v) => $partage[$v],
-        'date' => fn($v) => $v ? date('d/m/Y', strtotime($v)) : 'sans date', 'note' => fn($v) => $v ? "« $v »" : 'aucune',
+        'date' => fn($v) => $v ? date('d/m/Y', strtotime($v)) : 'sans date', 'note' => fn($v) => $v ? '« ' . extrait($v) . ' »' : 'aucune',
     ];
-    $noms = ['objet' => 'nom', 'montant' => 'montant', 'payeur' => 'payé par', 'partage' => 'partage', 'date' => 'date', 'note' => 'remarque'];
+    $noms = ['objet' => 'nom', 'montant' => 'montant', 'payeur' => 'payé par', 'partage' => 'partage', 'date' => 'date', 'note' => 'note'];
     $d = [];
     foreach ($noms as $k => $nom) {
         if ((string)$avant[$k] !== (string)$apres[$k]) {
@@ -347,15 +373,82 @@ function r_etat(): void
     };
     out([
         'utilisateur' => $u,
-        'titre' => (string)(config()['titre'] ?? 'Comptes partagés'),
         'version' => APP_VERSION,
         'autre_actif' => (bool)q('SELECT mot_de_passe IS NOT NULL FROM utilisateurs WHERE parent = ?', [autre($u['parent'])])->fetchColumn(),
         'depenses' => $entiers(q('SELECT d.id, d.type, d.objet, d.montant, d.payeur, d.partage, d.date, d.note, d.reglement_id, d.version, u.parent AS cree_par
             FROM depenses d LEFT JOIN utilisateurs u ON u.id = d.cree_par WHERE d.supprime_le IS NULL ORDER BY d.id DESC')->fetchAll(), ['id', 'montant', 'reglement_id', 'version']),
         'reglements' => $entiers(q('SELECT id, de, montant, date, moyen, repris FROM reglements ORDER BY id DESC')->fetchAll(), ['id', 'montant', 'repris']),
         'modeles' => $entiers(q('SELECT id, objet, montant, payeur, partage, dernier FROM modeles ORDER BY id')->fetchAll(), ['id', 'montant']),
-        'journal' => q('SELECT j.texte, u.parent, DATE_FORMAT(j.le, "%Y-%m-%dT%H:%i:%sZ") AS le FROM journal j JOIN utilisateurs u ON u.id = j.utilisateur_id ORDER BY j.id DESC LIMIT 200')->fetchAll(),
+        'journal' => q('SELECT j.id, j.texte, u.parent, DATE_FORMAT(j.le, "%Y-%m-%dT%H:%i:%sZ") AS le FROM journal j JOIN utilisateurs u ON u.id = j.utilisateur_id ORDER BY j.id DESC LIMIT 200')->fetchAll(),
+        'nouveautes' => nouveautes(),
+        'signalements' => q('SELECT s.id, s.type, s.texte, s.contexte, s.traite, u.parent, DATE_FORMAT(s.cree_le, "%Y-%m-%dT%H:%i:%sZ") AS le FROM signalements s JOIN utilisateurs u ON u.id = s.utilisateur_id ORDER BY s.traite, s.id DESC LIMIT 100')->fetchAll(),
     ]);
+}
+
+/** Ce que l'autre parent a changé depuis que celui-ci a dit « J'ai vu » */
+function nouveautes(): array
+{
+    $u = current_user();
+    return q('SELECT j.id, j.texte, a.parent FROM journal j JOIN utilisateurs a ON a.id = j.utilisateur_id
+              WHERE j.utilisateur_id <> ? AND j.id > (SELECT journal_vu FROM utilisateurs WHERE id = ?) ORDER BY j.id DESC LIMIT 20', [$u['id'], $u['id']])->fetchAll();
+}
+
+/** Appelée par le téléphone quand une alerte le réveille */
+function r_nouveautes(): void
+{
+    out(['nouveautes' => nouveautes()]);
+}
+
+function r_vu(): void
+{
+    q('UPDATE utilisateurs SET journal_vu = GREATEST(journal_vu, LEAST(?, (SELECT COALESCE(MAX(id), 0) FROM journal))) WHERE id = ?', [montant('id'), current_user()['id']]);
+    out(['ok' => true]);
+}
+
+// ======================= Alertes et signalements =======================
+
+function r_alertes_cle(): void
+{
+    out(['cle' => cles_push()['publique']]);
+}
+
+function adresse_du_corps(): string
+{
+    $a = body()['adresse'] ?? null;
+    return is_string($a) && adresse_push_valide($a) ? $a : fail('Ce navigateur ne permet pas les alertes.');
+}
+
+function r_alertes_activer(): void
+{
+    $a = adresse_du_corps();
+    $id = (int)current_user()['id'];
+    q('INSERT INTO abonnements (utilisateur_id, empreinte, adresse) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE utilisateur_id = VALUES(utilisateur_id)', [$id, hash('sha256', $a), $a]);
+    // dix appareils par parent suffisent : les plus anciens s'effacent
+    q('DELETE FROM abonnements WHERE utilisateur_id = ? AND id NOT IN (SELECT id FROM (SELECT id FROM abonnements WHERE utilisateur_id = ? ORDER BY id DESC LIMIT 10) r)', [$id, $id]);
+    out(['ok' => true], 201);
+}
+
+function r_alertes_couper(): void
+{
+    q('DELETE FROM abonnements WHERE empreinte = ? AND utilisateur_id = ?', [hash('sha256', adresse_du_corps()), current_user()['id']]);
+    out(['ok' => true]);
+}
+
+function r_signaler(): void
+{
+    $type = parmi('type', ['bug', 'idee']);
+    $texte = texte_long('texte', 2000, true);
+    transaction(function () use ($type, $texte) {
+        q('INSERT INTO signalements (utilisateur_id, type, texte, contexte) VALUES (?, ?, ?, ?)', [current_user()['id'], $type, $texte, texte('contexte', 300)]);
+        noter(($type === 'bug' ? 'a signalé un problème' : 'a proposé un changement') . ' dans l’appli : « ' . extrait($texte) . ' »');
+    });
+    out(['ok' => true], 201);
+}
+
+function r_signalement_traiter(array $m): void
+{
+    q('UPDATE signalements SET traite = ? WHERE id = ?', [(body()['traite'] ?? null) === true ? 1 : 0, (int)$m[1]]);
+    out(['ok' => true]);
 }
 
 // ======================= Dépenses =======================
@@ -371,7 +464,7 @@ function lire_depense(): array
         'payeur' => parmi('payeur', PARENTS_IDS),
         'partage' => $partage,
         'date' => jour('date'),
-        'note' => texte('note', 200),
+        'note' => texte_long('note', 1000),
     ];
 }
 
@@ -436,6 +529,20 @@ function r_depense_modifier(array $m): void
         q('UPDATE depenses SET objet = ?, montant = ?, payeur = ?, partage = ?, date = ?, note = ?, modifie_par = ?, version = version + 1 WHERE id = ?',
             [...array_values($d), current_user()['id'], $avant['id']]);
         noter("a modifié « {$avant['objet']} » : $quoi");
+    });
+    out(['ok' => true]);
+}
+
+/** Une note se complète aussi sur une ligne déjà réglée : elle ne change rien au calcul. */
+function r_depense_note(array $m): void
+{
+    $note = texte_long('note', 1000);
+    transaction(function () use ($m, $note) {
+        $l = q('SELECT id, objet, note FROM depenses WHERE id = ? AND supprime_le IS NULL FOR UPDATE', [(int)$m[1]])->fetch() ?: fail(DEJA_REGLEE, 409);
+        if ((string)$l['note'] !== (string)$note) {
+            q('UPDATE depenses SET note = ?, modifie_par = ?, version = version + 1 WHERE id = ?', [$note, current_user()['id'], $l['id']]);
+            noter("a changé la note de « {$l['objet']} » : " . ($note === null ? 'effacée' : '« ' . extrait($note) . ' »'));
+        }
     });
     out(['ok' => true]);
 }
@@ -554,13 +661,13 @@ function r_export(): void
     $rows = q('SELECT d.date, d.objet, d.type, d.montant, d.payeur, d.partage, d.note, d.reglement_id, r.date AS regle_le, r.repris
                FROM depenses d LEFT JOIN reglements r ON r.id = d.reglement_id WHERE d.supprime_le IS NULL ORDER BY d.id')->fetchAll();
     header('Content-Type: text/csv; charset=utf-8');
-    header('Content-Disposition: attachment; filename="partage-' . date('Y-m-d') . '.csv"');
+    header('Content-Disposition: attachment; filename="depenses-partagees-' . date('Y-m-d') . '.csv"');
     $f = fopen('php://output', 'w');
     fwrite($f, "\xEF\xBB\xBF"); // pour Excel
     // un texte qui commence par = + - @ serait lu comme une formule par le tableur
     $sur = fn(?string $v) => $v !== null && preg_match('/^[=+\-@\t\r]/', $v) ? "'" . $v : $v;
     $euros = fn(int $c) => number_format($c / 100, 2, ',', '');
-    fputcsv($f, ['Date', 'Objet', 'Montant', 'Payé par', 'Partage', 'Part due par l’autre', 'Remarque', 'Réglé', 'Réglé le'], ';', '"', '');
+    fputcsv($f, ['Date', 'Objet', 'Montant', 'Payé par', 'Partage', 'Part due par l’autre', 'Note', 'Réglé', 'Réglé le'], ';', '"', '');
     foreach ($rows as $r) {
         fputcsv($f, [
             $r['date'], $sur($r['objet']), $euros((int)$r['montant']), ucfirst($r['payeur']),
@@ -587,6 +694,7 @@ $routes = [
     ['GET', 'etat', 'r_etat', 'parent'],
     ['POST', 'depenses', 'r_depense_creer', 'parent'],
     ['PUT', 'depenses/(\d{1,9})', 'r_depense_modifier', 'parent'],
+    ['PUT', 'depenses/(\d{1,9})/note', 'r_depense_note', 'parent'],
     ['DELETE', 'depenses/(\d{1,9})', 'r_depense_supprimer', 'parent'],
     ['POST', 'depenses/(\d{1,9})/restaurer', 'r_depense_restaurer', 'parent'],
     ['POST', 'reglements', 'r_regler', 'parent'],
@@ -594,6 +702,13 @@ $routes = [
     ['POST', 'modeles', 'r_modele_creer', 'parent'],
     ['DELETE', 'modeles/(\d{1,9})', 'r_modele_supprimer', 'parent'],
     ['GET', 'export', 'r_export', 'parent'],
+    ['GET', 'nouveautes', 'r_nouveautes', 'parent'],
+    ['POST', 'vu', 'r_vu', 'parent'],
+    ['GET', 'alertes', 'r_alertes_cle', 'parent'],
+    ['POST', 'alertes', 'r_alertes_activer', 'parent'],
+    ['DELETE', 'alertes', 'r_alertes_couper', 'parent'],
+    ['POST', 'signalements', 'r_signaler', 'parent'],
+    ['PUT', 'signalements/(\d{1,9})', 'r_signalement_traiter', 'parent'],
 ];
 
 try {
@@ -624,6 +739,6 @@ try {
 } catch (HttpError $e) {
     out(['erreur' => $e->getMessage()], $e->getCode() ?: 400);
 } catch (Throwable $e) {
-    error_log('[partage] ' . $e->getMessage() . ' ' . $e->getFile() . ':' . $e->getLine());
+    error_log('[tiagoparents] ' . $e->getMessage() . ' ' . $e->getFile() . ':' . $e->getLine());
     out(['erreur' => !empty(config()['debug']) ? $e->getMessage() : 'Erreur du serveur.'], 500);
 }

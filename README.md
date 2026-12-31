@@ -1,4 +1,4 @@
-# Partage
+# Suivi des dépenses partagées
 
 Appli perso pour les dépenses partagées entre deux parents : qui a payé quoi, et qui doit combien à qui. Elle remplace le tableau « AchatsTiago ».
 
@@ -26,19 +26,20 @@ Appli perso pour les dépenses partagées entre deux parents : qui a payé quoi,
    Copier la ligne `ssh-ed25519 …` affichée dans GitHub, puis vérifier : `ssh -T git@github-partage` (répondre `yes` la première fois).
 2. Toujours dans le Terminal (marche aussi si le dossier existe déjà) :
    ```bash
-   mkdir -p ~/appli-partage && cd ~/appli-partage && git init -q
+   mkdir -p ~/tiagoparents && cd ~/tiagoparents && git init -q
    git remote add origin git@github-partage:9design66/PartageParents.git
    git fetch origin && git checkout -f -B main --track origin/main
    chmod -R u=rwX,go=rX . && mkdir -p storage/sessions && chmod 700 storage/sessions
    ```
+   Le dossier `tiagoparents` apparaît alors à la racine du compte, à côté de `appli-courses`.
 
 ### 2. Sous-domaine
 
-cPanel → **Domaines** → `tiago.9design66.com` → *Gérer* → racine du document : **`appli-partage/public`**. Seul ce dossier est visible depuis le web. Vérifier que le certificat HTTPS couvre le sous-domaine.
+cPanel → **Domaines** → `tiago.9design66.com` → *Gérer* → racine du document : **`tiagoparents/public`**. Seul ce dossier est visible depuis le web. Vérifier que le certificat HTTPS couvre le sous-domaine.
 
 ### 3. PHP
 
-cPanel → **Sélectionner une version de PHP** : 8.1 ou plus, avec `pdo_mysql` et `mbstring`.
+cPanel → **Sélectionner une version de PHP** : 8.1 ou plus, avec `pdo_mysql`, `mbstring`, `curl` et `openssl` (les deux derniers pour les alertes).
 
 ### 4. Base de données
 
@@ -46,7 +47,7 @@ cPanel → **Bases de données MySQL** : une base (par exemple `design66_partage
 
 ### 5. Configuration
 
-Copier `config/config.sample.php` en `config/config.php` et remplir la base, l'utilisateur, le mot de passe, le titre (« Comptes de Tiago ») et un **code d'installation** d'au moins 12 caractères. Puis, dans le Terminal : `chmod 600 ~/appli-partage/config/config.php`.
+Copier `config/config.sample.php` en `config/config.php` et remplir la base, l'utilisateur, le mot de passe et un **code d'installation** d'au moins 12 caractères. Puis, dans le Terminal : `chmod 600 ~/tiagoparents/config/config.php`.
 
 ### 6. Créer son compte
 
@@ -60,14 +61,18 @@ Dans l'appli : **Créer le lien**, puis l'envoyer par message. Il sert une fois,
 
 Android (Chrome) : menu ⋮ → **Installer l'application**. iPhone (Safari) : bouton Partager → **Sur l'écran d'accueil**.
 
+Puis Menu → **Alertes sur ce téléphone** → Activer. Sur iPhone, les alertes ne marchent que dans l'appli installée (iOS 16.4 ou plus).
+
 ## Mettre à jour l'appli
 
-Ajouter le dossier `appli-partage` à la tâche Cron qui met déjà à jour Courses et Cubermaster : ce qui est poussé sur `main` est alors en ligne dans les 5 minutes. Les changements de base s'appliquent tout seuls.
+À la main, dans le Terminal : `cd ~/tiagoparents && git pull --ff-only`.
+
+Tout seul : ajouter le dossier `tiagoparents` à la tâche Cron qui met déjà à jour Courses et Cubermaster : ce qui est poussé sur `main` est alors en ligne dans les 5 minutes. Les changements de base s'appliquent tout seuls.
 
 ## Tester en local
 
 ```bash
-# base MariaDB/MySQL locale VIDE, puis config/config.php avec code_installation 'code-de-test-123'
+# base MariaDB/MySQL locale VIDE, puis config/config.php avec code_installation 'code-de-test-123', debug et alertes_test à true
 npm test
 PHP_CLI_SERVER_WORKERS=6 php -S 127.0.0.1:8080 -t public tools/dev-router.php
 npm run test:api

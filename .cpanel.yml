@@ -5,7 +5,7 @@
 # config.php et les sessions restent réservés au propriétaire.
 deployment:
   tasks:
-    - export DEPLOYPATH=/home/design66/appli-partage
+    - export DEPLOYPATH=/home/design66/tiagoparents
     - /bin/find $DEPLOYPATH \( -path $DEPLOYPATH/.git -o -path $DEPLOYPATH/storage \) -prune -o -type d -exec /bin/chmod 755 {} +
     - /bin/find $DEPLOYPATH \( -path $DEPLOYPATH/.git -o -path $DEPLOYPATH/storage -o -name config.php \) -prune -o -type f -exec /bin/chmod 644 {} +
     - test ! -f $DEPLOYPATH/config/config.php || /bin/chmod 600 $DEPLOYPATH/config/config.php

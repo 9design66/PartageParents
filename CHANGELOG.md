@@ -1,5 +1,14 @@
 # Journal des versions
 
+## 1.1.0 (31/12/2026)
+
+- **Nouveau nom** : « Suivi des dépenses partagées » (« Dépenses » sous l'icône du téléphone).
+- **Nouveau graphisme** : un compte en T (à gauche ce que Papa a payé, à droite ce que Maman a payé) et deux encres superposées qui montrent ce qui se compense et ce qui reste dû. Une seule police, angles droits, ni carte ni illustration.
+- **Notes** : jusqu'à 1 000 caractères, sur plusieurs lignes, visibles sous la dépense. Une ligne déjà réglée peut aussi recevoir une note (toucher la ligne).
+- **Alertes sur le téléphone** quand l'autre parent ajoute, change ou rembourse quelque chose, même appli fermée. À activer sur chaque téléphone.
+- **Depuis ta dernière visite** : les changements de l'autre parent, en haut de l'écran, jusqu'à « J'ai vu ».
+- **Signaler un problème ou une idée** (Menu) : suivi partagé, et bouton « Copier pour Claude ».
+
 ## 1.0.0 (31/12/2026)
 
 Première version, sur le modèle de Courses.

@@ -1,11 +1,11 @@
-# CLAUDE.md : mémoire du projet Partage
+# CLAUDE.md : mémoire du projet « Suivi des dépenses partagées »
 
 Lire en entier avant de modifier quoi que ce soit. Projet construit sur le modèle de `9design66/courses`.
 
 ## Contexte
 
 - Appli de Frédéric (GitHub `9design66`) et de la mère de Tiago, séparés. Elle ne comprenait pas le tableau Google Sheets : **la clarté passe avant les fonctions**.
-- Hébergée chez o2switch, racine web = `public/`. Adresse : https://tiago.9design66.com, dossier `appli-partage`. Les fichiers publics ne contiennent aucune donnée : le titre vient de `config()['titre']`, après connexion.
+- Hébergée chez o2switch, racine web = `public/`. Adresse : https://tiago.9design66.com, dossier `tiagoparents`. Les fichiers publics ne contiennent aucune donnée. Il ne veut ni « Comptes de Tiago » ni « Partage » comme nom : « Suivi des dépenses partagées », et `tiagoparents` pour le dossier et les noms techniques.
 - Il est à l'aise avec cPanel, mais ne code pas l'appli.
 
 ## Règles de calcul
@@ -22,13 +22,33 @@ Lire en entier avant de modifier quoi que ce soit. Projet construit sur le modè
 ```
 app/bootstrap.php   config, PDO, migrations automatiques, session (30 jours), CSRF
 app/calcul.php      part(), bilan()
+app/alertes.php     alertes sur le téléphone (Web Push sans bibliothèque), envoyées après la réponse
 app/acces.php       liens à usage unique (invitation, mot de passe oublié)
 migrations/         structure et reprise du tableau ; appliquées une seule fois, dans l'ordre
 public/api.php      API JSON ; table $routes en bas du fichier
 public/install.php  premier compte ; demande code_installation, se bloque dès qu'un compte existe
-public/js/main.js   écran principal ; compte.js : connexion, liens, Mon compte ; ui.js, api.js, calcul.js
-public/sw.php       service worker (version reprise de APP_VERSION)
+public/js/main.js   écran principal ; compte.js : connexion, liens, Mon compte ; alertes.js ; signaler.js ; ui.js, api.js, calcul.js
+public/sw.php       service worker (version reprise de APP_VERSION), affiche les alertes
 ```
+
+## Graphisme (depuis 1.1.0)
+
+Frédéric est graphiste et refuse tout ce qui sent l'IA. La première version (aplat jaune, balançoire illustrée, coins ronds) a été rejetée. Parti pris actuel, à garder :
+- **Compte en T** : la position dit qui a payé. Trait épais, totaux soulignés d'un double trait, comme dans un livre de comptes.
+- **Deux encres** : rouge `--rouge` = Papa, bleu `--bleu` = Maman, `--surimpression` là où elles se recouvrent. Aucune autre couleur, et jamais de couleur pour décorer.
+- **Une police**, Archivo variable (`font-stretch` étroit pour les sommes et les titres), hébergée avec l'appli.
+- Angles droits, filets, blanc. Pas de carte, d'ombre, d'arrondi, d'icône décorative, d'illustration, de capitales, de points médians ni de flèches dans les textes.
+
+## Alertes
+
+- L'alerte envoyée est **vide** : `sw.php` va chercher le texte sur `/api/nouveautes` avec la session du parent. Rien ne passe par Google ou Apple, et un téléphone déconnecté n'affiche qu'un message général.
+- `noter()` déclenche l'alerte ; elle part après la réponse, et seulement si l'écriture a réussi. Une alerte ratée ne bloque jamais une dépense.
+- Clés du site créées une seule fois, en base (`reglages`, clé `push`). Les perdre oblige chacun à réactiver ses alertes.
+- Le serveur n'appelle que les services de `HOTES_PUSH` (sinon un parent pourrait lui faire appeler n'importe quelle adresse).
+
+## Travailler sur un signalement
+
+Menu → Signaler → « Copier pour Claude », collé dans une conversation. Traiter chaque point, augmenter la version, compléter le CHANGELOG, tester, pousser sur `main`, puis le dire simplement.
 
 ## Règles à respecter
 
