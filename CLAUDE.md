@@ -39,6 +39,8 @@ public/sw.php       service worker (version reprise de APP_VERSION)
    - toute route non publique exige la connexion, et le jeton CSRF si ce n'est pas un GET ;
    - la politique CSP interdit scripts et styles écrits dans la page : pas de `style="…"` ni de `onclick="…"`, pas de fichier venu d'un autre site.
 3. **Les deux parents ont exactement les mêmes droits.** Aucun ne peut réinitialiser ou lire le compte de l'autre.
+   Toute écriture passe par `noter()` dans la même transaction : rien ne change sans que l'autre le voie.
 4. **Mise en ligne** : augmenter `APP_VERSION`, compléter `CHANGELOG.md`, ajouter tout nouveau fichier JS ou CSS à `FICHIERS` dans `public/sw.php`. Pousser sur `main` = mettre en ligne : tester avant.
 5. **Simplicité** : ni framework ni compilation. Interface en français, tutoiement, cibles de 44 px, une couleur par parent (`--papa`, `--maman`).
-6. Hors ligne : dernière copie en lecture seule. Pas de file d'attente, pour ne jamais laisser croire qu'une dépense est partagée alors qu'elle ne l'est pas.
+6. Mot de passe perdu sans e-mail de secours : seul Frédéric peut dépanner, depuis phpMyAdmin (`UPDATE utilisateurs SET mot_de_passe = NULL WHERE parent = 'maman'`), puis « Créer le lien » dans l'appli.
+7. Hors ligne : dernière copie en lecture seule. Pas de file d'attente, pour ne jamais laisser croire qu'une dépense est partagée alors qu'elle ne l'est pas.

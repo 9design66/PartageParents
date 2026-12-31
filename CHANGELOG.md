@@ -9,5 +9,6 @@ Première version, sur le modèle de Courses.
 - **Remboursements** : en totalité (les lignes passent dans « Déjà réglé ») ou en partie.
 - **Frais mensuels** : un bouton « Noter janvier » avec le montant du mois d'avant.
 - **Récap à envoyer** : le détail en texte, à coller dans un message.
+- **Derniers changements** : tout ajout, modification ou suppression est visible des deux parents, avec son auteur.
 - **Deux comptes** avec les mêmes droits. L'autre parent reçoit un lien et choisit son mot de passe.
 - Reprise du tableau « AchatsTiago » au 31/12/2026 : 25 lignes et 2 frais mensuels.

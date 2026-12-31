@@ -15,7 +15,7 @@ let edition = null, modele = null, cle = null;
 // ---------- Données ----------
 function garder() { try { localStorage.setItem(COPIE, JSON.stringify(S)); } catch { /* stockage indisponible */ } }
 function oublier() { S = null; try { localStorage.removeItem(COPIE); } catch { /* */ } }
-function copie() { try { const c = JSON.parse(localStorage.getItem(COPIE)); return c?.depenses ? c : null; } catch { return null; } }
+function copie() { try { const c = JSON.parse(localStorage.getItem(COPIE)); return c?.depenses && c.journal ? c : null; } catch { return null; } }
 
 async function charger() {
   try {
@@ -93,6 +93,9 @@ function rendre() {
   $('inviter').hidden = S.autre_actif || horsLigne;
   $('t-inviter').textContent = `${NOM[autre(S.utilisateur.parent)]} n’a pas encore son accès`;
   histoire();
+  $('journal').innerHTML = S.journal.map((j) => `<article class="ligne"><div><p><b class="${j.parent}">${NOM[j.parent]}</b> ${esc(j.texte)}</p>
+    <p class="detail">${esc(new Date(j.le).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))}</p></div></article>`).join('')
+    || '<p class="vide doux">Aucun changement pour le moment.</p>';
   if ($('dlg-regler').open) aideRegler();
 }
 

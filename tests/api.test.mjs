@@ -83,6 +83,10 @@ const mod = e.modeles[0];
 await papa.req('POST', 'depenses', dep({ objet: 'Adoucisseur janvier', montant: 3300, modele_id: mod.id, mois: '2027-01' }));
 e = (await papa.req('GET', 'etat')).d; assert.equal(e.modeles[0].dernier, '2027-01'); assert.equal(e.modeles[0].montant, 3300); ok('frais mensuel : mois suivant et montant retenus');
 
+e = (await m2.req('GET', 'etat')).d;
+assert.ok(e.journal.some((j) => j.parent === 'papa' && j.texte === 'a modifié « Cantine <b> » : montant 45,51 € → 50,00 €'), JSON.stringify(e.journal));
+assert.ok(e.journal.some((j) => j.parent === 'papa' && j.texte.startsWith('a supprimé « Cantine'))); ok('chaque changement est visible de l’autre parent');
+
 // Remboursements : solde = 3192 - 2500 + 1650 = 2342, dû par Maman
 assert.equal(sommes(e), 2342);
 const reg = (o) => ({ cle: randomUUID(), montant: 2342, date: '2027-01-05', moyen: 'Wero', solde_vu: 2342, de: 'maman', lignes_vues: ouv(e), ...o });
@@ -120,6 +124,12 @@ assert.deepEqual((await x.req('POST', 'mot-de-passe-oublie', { identifiant: 'fre
 const rafale = await Promise.all(Array.from({ length: 24 }, () => new Client().req('POST', 'login', { identifiant: 'fred', mot_de_passe: 'essai' })));
 assert.ok(rafale.filter((r) => r.s === 401).length <= 10, 'trop d’essais acceptés : ' + rafale.filter((r) => r.s === 401).length);
 assert.equal((await new Client().req('POST', 'login', { identifiant: 'fred', mot_de_passe: 'nouveaumdp' })).s, 429); ok('force brute freinée, même en rafale');
+
+const { readdirSync } = await import('node:fs');
+const sessions = () => readdirSync(new URL('../storage/sessions', import.meta.url)).length;
+const nb = sessions();
+for (let i = 0; i < 20; i++) { const v_ = new Client(); if (i % 2) v_.cookie = 'partage_sid=' + randomUUID().replaceAll('-', ''); await v_.req('GET', 'me'); }
+assert.equal(sessions(), nb); ok('un visiteur ne crée pas de session sur le serveur');
 
 const page = await fetch(URL_ + '/'); assert.match(page.headers.get('content-security-policy'), /default-src 'none'/); ok('en-têtes de sécurité');
 console.log(`\n${n} vérifications réussies`);

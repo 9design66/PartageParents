@@ -130,15 +130,27 @@ function migrations_pending(): bool
 }
 
 // ---------- Session ----------
+const SESSION_DUREE = 60 * 60 * 24 * 30; // 30 jours
+
+function en_https(): bool
+{
+    return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+}
+
+/** « __Host- » : le navigateur refuse que ce cookie soit posé par un autre sous-domaine */
+function nom_session(): string
+{
+    return en_https() ? '__Host-partage' : 'partage_sid';
+}
+
 function start_session(): void
 {
     if (session_status() === PHP_SESSION_ACTIVE) {
         return;
     }
-    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-        || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
-    $lifetime = 60 * 60 * 24 * 30; // 30 jours
-    ini_set('session.gc_maxlifetime', (string)$lifetime);
+    ini_set('session.gc_maxlifetime', (string)SESSION_DUREE);
+    ini_set('session.gc_probability', '1'); // dossier à part : c'est à l'appli d'y faire le ménage
+    ini_set('session.gc_divisor', '100');
     ini_set('session.use_strict_mode', '1');
     ini_set('session.use_only_cookies', '1');
     $dir = ROOT . '/storage/sessions';
@@ -148,25 +160,28 @@ function start_session(): void
     if (is_dir($dir) && is_writable($dir)) {
         session_save_path($dir); // sessions à part : le nettoyage du serveur ne les coupe pas avant 30 jours
     }
-    // « __Host- » : le navigateur refuse que ce cookie soit posé par un autre sous-domaine
-    session_name($https ? '__Host-partage' : 'partage_sid');
-    session_set_cookie_params(['lifetime' => $lifetime, 'path' => '/', 'secure' => $https, 'httponly' => true, 'samesite' => 'Lax']);
+    session_name(nom_session());
+    session_set_cookie_params(['lifetime' => SESSION_DUREE, 'path' => '/', 'secure' => en_https(), 'httponly' => true, 'samesite' => 'Lax']);
     session_start();
 }
 
 function current_user(): ?array
 {
+    static $u = null;
+    if (!isset($_COOKIE[nom_session()]) && session_status() !== PHP_SESSION_ACTIVE) {
+        return null; // simple visiteur : pas de fichier de session créé pour lui
+    }
     start_session();
-    if (empty($_SESSION['uid'])) {
+    if (empty($_SESSION['uid']) || ($_SESSION['depuis'] ?? 0) < time() - SESSION_DUREE) {
+        session_destroy();
         return null;
     }
-    static $u = null;
     if ($u === null) {
         $u = q('SELECT id, identifiant, parent, email, mdp_change_le FROM utilisateurs WHERE id = ? AND mot_de_passe IS NOT NULL', [$_SESSION['uid']])->fetch() ?: null;
         // session ouverte avant un changement de mot de passe : à refaire
         if ($u && ($_SESSION['depuis'] ?? 0) < (int)$u['mdp_change_le']) {
-            $_SESSION = [];
-            $u = null;
+            session_destroy();
+            return $u = null;
         }
         unset($u['mdp_change_le']);
     }

@@ -46,6 +46,8 @@ button:disabled{opacity:.55;cursor:default}
 #histoire summary::-webkit-details-marker{display:none}
 #histoire summary h2::after{content:"";display:inline-block;width:9px;height:9px;border:solid currentColor;border-width:0 3px 3px 0;transform:rotate(45deg);margin:0 0 5px 12px}
 #histoire details[open] summary h2::after{transform:rotate(-135deg);margin-bottom:-1px}
+#d-journal{margin-top:20px;border-top:1px solid var(--trait);padding-top:20px}
+#journal{margin-top:12px}#journal .ligne{padding:11px 0;overflow-wrap:anywhere}
 #histoire label{display:block;margin:12px 0 6px}
 .lot{margin-top:26px}.lot>h3{font-size:17px;font-weight:600}
 .lot .ligne{padding:11px 0}.lot .ligne h3{font-size:16px}.lot .ligne .du b{font-size:17px}

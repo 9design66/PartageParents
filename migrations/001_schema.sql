@@ -75,3 +75,11 @@ CREATE TABLE modeles (
   partage ENUM('moitie','total','aucun') NOT NULL DEFAULT 'moitie',
   dernier CHAR(7) NOT NULL COMMENT 'dernier mois noté, AAAA-MM'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE journal (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  utilisateur_id INT NOT NULL,
+  texte VARCHAR(500) NOT NULL,
+  le DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (utilisateur_id) REFERENCES utilisateurs(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

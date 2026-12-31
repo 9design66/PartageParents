@@ -257,8 +257,9 @@ function r_acces_verifier(): void
 /** Ouvre un lien : nouveau mot de passe, ou première connexion de l'autre parent. */
 function r_acces_utiliser(): void
 {
-    $hash = nouveau_mdp();
     $jeton = secret('jeton');
+    acces_trouver($jeton) ?? fail(LIEN_PERIME, 410); // avant le calcul du mot de passe, volontairement lent
+    $hash = nouveau_mdp();
     $uid = transaction(function () use ($hash, $jeton) {
         $a = acces_trouver($jeton) ?? fail(LIEN_PERIME, 410);
         // un seul gagnant si le lien est envoyé deux fois en même temps
@@ -295,6 +296,36 @@ function r_inviter(): void
     out(['lien' => acces_creer((int)$o['id'], 'invitation', ip())], 201);
 }
 
+// ======================= Journal : chaque changement est visible des deux parents =======================
+
+function euros(int $c): string
+{
+    return number_format($c / 100, 2, ',', ' ') . ' €';
+}
+
+function noter(string $texte): void
+{
+    q('INSERT INTO journal (utilisateur_id, texte) VALUES (?, ?)', [current_user()['id'], mb_substr($texte, 0, 500)]);
+}
+
+/** « montant 18,00 € → 20,00 €, payé par Maman → Papa » */
+function differences(array $avant, array $apres): string
+{
+    $partage = ['moitie' => 'moitié-moitié', 'total' => 'à rembourser en entier', 'aucun' => 'pas de partage'];
+    $dire = [
+        'objet' => fn($v) => "« $v »", 'montant' => fn($v) => euros((int)$v), 'payeur' => fn($v) => ucfirst($v), 'partage' => fn($v) => $partage[$v],
+        'date' => fn($v) => $v ? date('d/m/Y', strtotime($v)) : 'sans date', 'note' => fn($v) => $v ? "« $v »" : 'aucune',
+    ];
+    $noms = ['objet' => 'nom', 'montant' => 'montant', 'payeur' => 'payé par', 'partage' => 'partage', 'date' => 'date', 'note' => 'remarque'];
+    $d = [];
+    foreach ($noms as $k => $nom) {
+        if ((string)$avant[$k] !== (string)$apres[$k]) {
+            $d[] = "$nom {$dire[$k]($avant[$k])} → {$dire[$k]($apres[$k])}";
+        }
+    }
+    return implode(', ', $d);
+}
+
 // ======================= État de l'appli =======================
 
 function r_etat(): void
@@ -317,6 +348,7 @@ function r_etat(): void
             FROM depenses d LEFT JOIN utilisateurs u ON u.id = d.cree_par WHERE d.supprime_le IS NULL ORDER BY d.id DESC')->fetchAll(), ['id', 'montant', 'reglement_id', 'version']),
         'reglements' => $entiers(q('SELECT id, de, montant, date, moyen, repris FROM reglements ORDER BY id DESC')->fetchAll(), ['id', 'montant', 'repris']),
         'modeles' => $entiers(q('SELECT id, objet, montant, payeur, partage, dernier FROM modeles ORDER BY id')->fetchAll(), ['id', 'montant']),
+        'journal' => q('SELECT j.texte, u.parent, DATE_FORMAT(j.le, "%Y-%m-%dT%H:%i:%sZ") AS le FROM journal j JOIN utilisateurs u ON u.id = j.utilisateur_id ORDER BY j.id DESC LIMIT 40')->fetchAll(),
     ]);
 }
 
@@ -354,12 +386,14 @@ function r_depense_creer(): void
         q('INSERT INTO depenses (cle, objet, montant, payeur, partage, date, note, cree_par) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
             [$cle, ...array_values($d), current_user()['id']]);
         $id = (int)db()->lastInsertId();
+        noter("a ajouté « {$d['objet']} », " . euros($d['montant']) . ' payés par ' . ucfirst($d['payeur']));
         if (is_int($b['modele_id'] ?? null) && $mois) {
             // le frais mensuel retient le mois noté et le dernier montant payé
             q('UPDATE modeles SET dernier = ?, montant = ? WHERE id = ? AND dernier < ?', [$mois, $d['montant'], $b['modele_id'], $mois]);
         } elseif (($b['mensuel'] ?? false) === true) {
             q('INSERT INTO modeles (objet, montant, payeur, partage, dernier) VALUES (?, ?, ?, ?, ?)',
                 [mb_substr($d['objet'], 0, 60), $d['montant'], $d['payeur'], $d['partage'], substr($d['date'] ?? date('Y-m-d'), 0, 7)]);
+            noter("a créé le frais mensuel « {$d['objet']} », " . euros($d['montant']));
         }
         return $id;
     });
@@ -368,27 +402,51 @@ function r_depense_creer(): void
 
 const DEJA_REGLEE = 'Cette ligne vient d’être modifiée, réglée ou supprimée. Vérifie la liste avant de recommencer.';
 
+/** Ligne ni réglée ni supprimée, bloquée le temps de la transaction */
+function ligne_ouverte(int $id): array
+{
+    return q('SELECT * FROM depenses WHERE id = ? AND reglement_id IS NULL AND supprime_le IS NULL FOR UPDATE', [$id])->fetch() ?: fail(DEJA_REGLEE, 409);
+}
+
 function r_depense_modifier(array $m): void
 {
     $d = lire_depense();
-    $n = q('UPDATE depenses SET objet = ?, montant = ?, payeur = ?, partage = ?, date = ?, note = ?, modifie_par = ?, version = version + 1
-            WHERE id = ? AND version = ? AND type = "depense" AND reglement_id IS NULL AND supprime_le IS NULL',
-        [...array_values($d), current_user()['id'], (int)$m[1], montant('version')])->rowCount();
-    $n === 1 ? out(['ok' => true]) : fail(DEJA_REGLEE, 409);
+    $version = montant('version');
+    transaction(function () use ($m, $d, $version) {
+        $avant = ligne_ouverte((int)$m[1]);
+        if ($avant['type'] !== 'depense' || (int)$avant['version'] !== $version) {
+            fail(DEJA_REGLEE, 409);
+        }
+        $quoi = differences($avant, $d);
+        if ($quoi === '') {
+            return;
+        }
+        q('UPDATE depenses SET objet = ?, montant = ?, payeur = ?, partage = ?, date = ?, note = ?, modifie_par = ?, version = version + 1 WHERE id = ?',
+            [...array_values($d), current_user()['id'], $avant['id']]);
+        noter("a modifié « {$avant['objet']} » : $quoi");
+    });
+    out(['ok' => true]);
 }
 
 /** La ligne est seulement masquée : « Annuler » peut la remettre. */
 function r_depense_supprimer(array $m): void
 {
-    $n = q('UPDATE depenses SET supprime_le = NOW(), modifie_par = ?, version = version + 1 WHERE id = ? AND reglement_id IS NULL AND supprime_le IS NULL',
-        [current_user()['id'], (int)$m[1]])->rowCount();
-    $n === 1 ? out(['ok' => true]) : fail(DEJA_REGLEE, 409);
+    transaction(function () use ($m) {
+        $l = ligne_ouverte((int)$m[1]);
+        q('UPDATE depenses SET supprime_le = NOW(), modifie_par = ?, version = version + 1 WHERE id = ?', [current_user()['id'], $l['id']]);
+        noter("a supprimé « {$l['objet']} », " . euros((int)$l['montant']));
+    });
+    out(['ok' => true]);
 }
 
 function r_depense_restaurer(array $m): void
 {
-    $n = q('UPDATE depenses SET supprime_le = NULL, modifie_par = ?, version = version + 1 WHERE id = ? AND supprime_le IS NOT NULL', [current_user()['id'], (int)$m[1]])->rowCount();
-    $n === 1 ? out(['ok' => true]) : fail('Cette ligne est déjà dans la liste.', 409);
+    transaction(function () use ($m) {
+        $l = q('SELECT id, objet, montant FROM depenses WHERE id = ? AND supprime_le IS NOT NULL FOR UPDATE', [(int)$m[1]])->fetch() ?: fail('Cette ligne est déjà dans la liste.', 409);
+        q('UPDATE depenses SET supprime_le = NULL, modifie_par = ?, version = version + 1 WHERE id = ?', [current_user()['id'], $l['id']]);
+        noter("a remis « {$l['objet']} », " . euros((int)$l['montant']));
+    });
+    out(['ok' => true]);
 }
 
 // ======================= Remboursements =======================
@@ -418,6 +476,7 @@ function r_regler(): void
             $rid = (int)db()->lastInsertId();
             $ids = array_column($lignes, 'id');
             q('UPDATE depenses SET reglement_id = ? WHERE id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')', [$rid, ...$ids]);
+            noter('a noté le remboursement de ' . euros($c) . ' par ' . ucfirst($s['de']) . ', tout est réglé');
             return ['ok' => true, 'solde' => true];
         }
         if ($c === 0) {
@@ -425,6 +484,7 @@ function r_regler(): void
         }
         q('INSERT INTO depenses (cle, type, objet, montant, payeur, partage, date, note, cree_par) VALUES (?, "versement", "Versement", ?, ?, "total", ?, ?, ?)',
             [$cle, $c, $s['de'], $date, $moyen, current_user()['id']]);
+        noter('a noté un versement de ' . euros($c) . ' par ' . ucfirst($s['de']));
         return ['ok' => true, 'solde' => false];
     });
     out($r, 201);
@@ -434,12 +494,13 @@ function r_regler(): void
 function r_reglement_annuler(array $m): void
 {
     transaction(function () use ($m) {
-        $r = q('SELECT id, repris FROM reglements ORDER BY id DESC LIMIT 1 FOR UPDATE')->fetch();
+        $r = q('SELECT id, repris, montant FROM reglements ORDER BY id DESC LIMIT 1 FOR UPDATE')->fetch();
         if (!$r || (int)$r['id'] !== (int)$m[1] || $r['repris']) {
             fail('Seul le dernier remboursement peut être annulé.', 409);
         }
         q('UPDATE depenses SET reglement_id = NULL WHERE reglement_id = ?', [$r['id']]);
         q('DELETE FROM reglements WHERE id = ?', [$r['id']]);
+        noter('a annulé le remboursement de ' . euros((int)$r['montant']));
     });
     out(['ok' => true]);
 }
@@ -448,7 +509,13 @@ function r_reglement_annuler(array $m): void
 
 function r_modele_supprimer(array $m): void
 {
-    q('DELETE FROM modeles WHERE id = ?', [(int)$m[1]]);
+    transaction(function () use ($m) {
+        $objet = q('SELECT objet FROM modeles WHERE id = ? FOR UPDATE', [(int)$m[1]])->fetchColumn();
+        if ($objet !== false) {
+            q('DELETE FROM modeles WHERE id = ?', [(int)$m[1]]);
+            noter("a retiré le frais mensuel « $objet »");
+        }
+    });
     out(['ok' => true]);
 }
 
@@ -458,9 +525,14 @@ function r_modele_creer(): void
     if (!is_string($dernier) || !preg_match('/^20\d\d-(0[1-9]|1[0-2])$/D', $dernier)) {
         fail('Mois invalide.');
     }
-    q('INSERT INTO modeles (objet, montant, payeur, partage, dernier) VALUES (?, ?, ?, ?, ?)',
-        [texte('objet', 60, true), montant('montant', 0), parmi('payeur', PARENTS_IDS), parmi('partage', PARTAGES), $dernier]);
-    out(['id' => (int)db()->lastInsertId()], 201);
+    $m = [texte('objet', 60, true), montant('montant', 0), parmi('payeur', PARENTS_IDS), parmi('partage', PARTAGES), $dernier];
+    $id = transaction(function () use ($m) {
+        q('INSERT INTO modeles (objet, montant, payeur, partage, dernier) VALUES (?, ?, ?, ?, ?)', $m);
+        $id = (int)db()->lastInsertId();
+        noter("a remis le frais mensuel « {$m[0]} », " . euros($m[1]));
+        return $id;
+    });
+    out(['id' => $id], 201);
 }
 
 // ======================= Export CSV =======================
