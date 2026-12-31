@@ -1,0 +1,15 @@
+[
+  {"nom": "rien", "lignes": [], "montant": 0, "de": "maman"},
+  {"nom": "le tableau au 31/12/2026", "lignes": [
+    {"type": "depense", "montant": 1800, "payeur": "maman", "partage": "moitie"},
+    {"type": "depense", "montant": 2600, "payeur": "papa", "partage": "total"},
+    {"type": "depense", "montant": 1492, "payeur": "papa", "partage": "total"}], "montant": 3192, "de": "maman"},
+  {"nom": "centime impair : la moitié arrondie au-dessus", "lignes": [{"type": "depense", "montant": 1493, "payeur": "papa", "partage": "moitie"}], "montant": 747, "de": "maman"},
+  {"nom": "sans partage", "lignes": [{"type": "depense", "montant": 5000, "payeur": "papa", "partage": "aucun"}], "montant": 0, "de": "maman"},
+  {"nom": "versement partiel", "lignes": [
+    {"type": "depense", "montant": 10000, "payeur": "papa", "partage": "moitie"},
+    {"type": "versement", "montant": 2000, "payeur": "maman", "partage": "total"}], "montant": 3000, "de": "maman"},
+  {"nom": "versement en trop : le sens s'inverse", "lignes": [
+    {"type": "depense", "montant": 1000, "payeur": "papa", "partage": "total"},
+    {"type": "versement", "montant": 1500, "payeur": "maman", "partage": "total"}], "montant": 500, "de": "papa"}
+]

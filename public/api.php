@@ -1,0 +1,545 @@
+<?php
+declare(strict_types=1);
+
+/*
+ * API JSON de l'appli. Toutes les routes passent ici (voir .htaccess : /api/xxx -> api.php?r=xxx).
+ * Pour ajouter une route : une ligne dans $routes en bas du fichier + une fonction.
+ * Droits : 'public' (sans connexion) ou 'parent' (les deux comptes ont les mêmes droits).
+ */
+
+require __DIR__ . '/../app/bootstrap.php';
+require __DIR__ . '/../app/calcul.php';
+require __DIR__ . '/../app/acces.php';
+
+header('Content-Type: application/json; charset=utf-8');
+header('X-Content-Type-Options: nosniff');
+header('Cache-Control: no-store');
+
+final class HttpError extends Exception
+{
+}
+
+function out($data, int $code = 200): never
+{
+    http_response_code($code);
+    echo json_encode($data, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+function fail(string $msg, int $code = 400): never
+{
+    throw new HttpError($msg, $code);
+}
+
+const CORPS_MAX = 20000;
+
+function body(): array
+{
+    static $b = null;
+    if ($b === null) {
+        $brut = file_get_contents('php://input', false, null, 0, CORPS_MAX + 1) ?: '[]';
+        if (strlen($brut) > CORPS_MAX) {
+            fail('Envoi trop volumineux.', 413);
+        }
+        $b = json_decode($brut, true, 8);
+        if (!is_array($b)) {
+            fail('Envoi illisible.');
+        }
+    }
+    return $b;
+}
+
+/** Texte du corps, espaces nettoyés. Refuse tout ce qui n'est pas du texte. */
+function texte(string $cle, int $max, bool $obligatoire = false): ?string
+{
+    $v = body()[$cle] ?? null;
+    if ($v !== null && !is_string($v)) {
+        fail("Champ invalide : $cle");
+    }
+    $v = trim((string)preg_replace('/[\s\p{Cc}]+/u', ' ', $v ?? ''));
+    if ($v === '') {
+        return $obligatoire ? fail("Champ manquant : $cle") : null;
+    }
+    if (mb_strlen($v) > $max) {
+        fail("Texte trop long ($max caractères maximum).");
+    }
+    return $v;
+}
+
+function parmi(string $cle, array $valeurs): string
+{
+    $v = body()[$cle] ?? null;
+    return in_array($v, $valeurs, true) ? $v : fail("Champ invalide : $cle");
+}
+
+function montant(string $cle, int $min = 1): int
+{
+    $v = body()[$cle] ?? null;
+    if (!is_int($v) || $v < $min || $v > 10_000_000) {
+        fail('Montant invalide.');
+    }
+    return $v;
+}
+
+function jour(string $cle): ?string
+{
+    $v = body()[$cle] ?? null;
+    if ($v === null || $v === '') {
+        return null;
+    }
+    if (!is_string($v) || !preg_match('/^(20\d\d)-(\d\d)-(\d\d)$/D', $v, $m) || !checkdate((int)$m[2], (int)$m[3], (int)$m[1])) {
+        fail('Date invalide.');
+    }
+    return $v;
+}
+
+/** Identifiant unique choisi par l'appli à l'ouverture du formulaire : un envoi répété ne crée pas de doublon. */
+function cle_unique(): string
+{
+    $v = body()['cle'] ?? null;
+    return is_string($v) && preg_match('/^[a-f0-9-]{36}$/D', $v) ? $v : fail('Champ invalide : cle');
+}
+
+/** Mot de passe tel que saisi (sans nettoyage) */
+function secret(string $cle): string
+{
+    $v = body()[$cle] ?? null;
+    return is_string($v) ? $v : '';
+}
+
+function nouveau_mdp(): string
+{
+    $v = secret('nouveau');
+    if (mb_strlen($v) < MDP_MIN || strlen($v) > MDP_MAX || str_contains($v, "\0")) {
+        fail('Le mot de passe doit faire entre ' . MDP_MIN . ' et ' . MDP_MAX . ' caractères.');
+    }
+    return password_hash($v, PASSWORD_DEFAULT);
+}
+
+function email_du_corps(): ?string
+{
+    $v = texte('email', 190);
+    if ($v !== null && !filter_var($v, FILTER_VALIDATE_EMAIL)) {
+        fail('Adresse e-mail incorrecte.');
+    }
+    return $v;
+}
+
+function ip(): string
+{
+    return $_SERVER['REMOTE_ADDR'] ?? '?';
+}
+
+// ======================= Connexion =======================
+
+/** 10 échecs par adresse, 30 par compte, sur 15 minutes. */
+function freiner(string $identifiant): void
+{
+    q('DELETE FROM tentatives_connexion WHERE le < DATE_SUB(NOW(), INTERVAL 1 DAY)');
+    $parIp = (int)q('SELECT COUNT(*) FROM tentatives_connexion WHERE ip = ? AND le > DATE_SUB(NOW(), INTERVAL 15 MINUTE)', [ip()])->fetchColumn();
+    $parCompte = (int)q('SELECT COUNT(*) FROM tentatives_connexion WHERE identifiant = ? AND le > DATE_SUB(NOW(), INTERVAL 15 MINUTE)', [$identifiant])->fetchColumn();
+    if ($parIp >= 10 || $parCompte >= 30) {
+        fail('Trop de tentatives. Réessaie dans 15 minutes.', 429);
+    }
+}
+
+/** L'échec est compté avant la vérification : des essais lancés en rafale ne passent pas entre les mailles. */
+function verifier_mdp(string $identifiant, ?string $hash): bool
+{
+    freiner($identifiant);
+    q('INSERT INTO tentatives_connexion (ip, identifiant) VALUES (?, ?)', [ip(), $identifiant]);
+    $essai = (int)db()->lastInsertId();
+    // compte inconnu : même calcul, pour que la durée ne révèle rien
+    $leurre = sprintf('$2y$%02d$%s', PASSWORD_BCRYPT_DEFAULT_COST, str_repeat('x', 21) . 'u' . str_repeat('x', 31));
+    $ok = password_verify(secret('mot_de_passe'), $hash ?? $leurre) && $hash !== null;
+    if ($ok) {
+        q('DELETE FROM tentatives_connexion WHERE id = ?', [$essai]);
+    }
+    return $ok;
+}
+
+function r_login(): void
+{
+    $id = mb_substr((string)texte('identifiant', 190), 0, 50);
+    $u = q('SELECT id, mot_de_passe FROM utilisateurs WHERE identifiant = ?', [$id])->fetch();
+    if (!verifier_mdp($id, $u['mot_de_passe'] ?? null)) {
+        fail('Identifiant ou mot de passe incorrect.', 401);
+    }
+    if (password_needs_rehash($u['mot_de_passe'], PASSWORD_DEFAULT)) {
+        q('UPDATE utilisateurs SET mot_de_passe = ? WHERE id = ?', [password_hash(secret('mot_de_passe'), PASSWORD_DEFAULT), $u['id']]);
+    }
+    ouvrir_session((int)$u['id']);
+    out(['ok' => true, 'csrf' => csrf_token()]);
+}
+
+function r_logout(): void
+{
+    start_session();
+    $_SESSION = [];
+    session_destroy();
+    out(['ok' => true]);
+}
+
+function r_me(): void
+{
+    $u = current_user();
+    out(['utilisateur' => $u, 'csrf' => $u ? csrf_token() : null]);
+}
+
+function exiger_mdp_actuel(): void
+{
+    $u = current_user();
+    $hash = (string)q('SELECT mot_de_passe FROM utilisateurs WHERE id = ?', [$u['id']])->fetchColumn();
+    if (!verifier_mdp($u['identifiant'], $hash)) {
+        fail('Mot de passe actuel incorrect.');
+    }
+}
+
+function r_mdp_changer(): void
+{
+    exiger_mdp_actuel();
+    $hash = nouveau_mdp();
+    $id = (int)current_user()['id'];
+    // les autres appareils connectés à ce compte devront se reconnecter
+    q('UPDATE utilisateurs SET mot_de_passe = ?, mdp_change_le = ? WHERE id = ?', [$hash, time(), $id]);
+    acces_annuler($id);
+    ouvrir_session($id);
+    out(['ok' => true, 'csrf' => csrf_token()]);
+}
+
+function r_mon_email(): void
+{
+    exiger_mdp_actuel();
+    q('UPDATE utilisateurs SET email = ? WHERE id = ?', [email_du_corps(), current_user()['id']]);
+    acces_annuler((int)current_user()['id']);
+    out(['ok' => true]);
+}
+
+/** Demande d'un lien. La réponse est toujours la même : elle ne dit pas si le compte existe. */
+function r_mdp_oublie(): void
+{
+    $qui = (string)texte('identifiant', 190, true);
+    q('DELETE FROM acces WHERE expire_le < DATE_SUB(NOW(), INTERVAL 1 DAY)');
+    if ((int)q('SELECT COUNT(*) FROM acces WHERE ip = ? AND type = "mdp" AND cree_le > DATE_SUB(NOW(), INTERVAL 1 HOUR)', [ip()])->fetchColumn() >= 5) {
+        fail('Trop de demandes. Réessaie dans une heure.', 429);
+    }
+    $envois = [];
+    foreach (q('SELECT id, identifiant, email FROM utilisateurs WHERE email IS NOT NULL AND mot_de_passe IS NOT NULL AND (identifiant = ? OR email = ?)', [$qui, $qui])->fetchAll() as $u) {
+        // 3 mails par heure et par compte, quelle que soit l'origine
+        if ((int)q('SELECT COUNT(*) FROM acces WHERE utilisateur_id = ? AND cree_le > DATE_SUB(NOW(), INTERVAL 1 HOUR)', [$u['id']])->fetchColumn() < 3) {
+            $envois[] = [$u, acces_creer((int)$u['id'], 'mdp', ip())];
+        }
+    }
+    if (!$envois) {
+        q('INSERT INTO acces (ip, expire_le) VALUES (?, NOW())', [ip()]);
+    }
+    // répondre d'abord, envoyer ensuite : la durée ne révèle pas non plus si le compte existe
+    echo json_encode(['ok' => true]);
+    if (function_exists('fastcgi_finish_request')) {
+        fastcgi_finish_request();
+    } elseif (function_exists('litespeed_finish_request')) {
+        litespeed_finish_request();
+    }
+    foreach ($envois as [$u, $lien]) {
+        acces_envoyer($u, $lien);
+    }
+    exit;
+}
+
+const LIEN_PERIME = 'Ce lien n’est plus valable. Il faut en demander un nouveau.';
+
+function r_acces_verifier(): void
+{
+    $a = acces_trouver(secret('jeton')) ?? fail(LIEN_PERIME, 410);
+    out(['type' => $a['type'], 'identifiant' => $a['identifiant'], 'parent' => $a['parent']]);
+}
+
+/** Ouvre un lien : nouveau mot de passe, ou première connexion de l'autre parent. */
+function r_acces_utiliser(): void
+{
+    $hash = nouveau_mdp();
+    $jeton = secret('jeton');
+    $uid = transaction(function () use ($hash, $jeton) {
+        $a = acces_trouver($jeton) ?? fail(LIEN_PERIME, 410);
+        // un seul gagnant si le lien est envoyé deux fois en même temps
+        if (q('UPDATE acces SET utilise_le = NOW() WHERE id = ? AND utilise_le IS NULL', [$a['id']])->rowCount() !== 1) {
+            fail(LIEN_PERIME, 410);
+        }
+        if ($a['type'] === 'invitation') {
+            $id = identifiant_valide((string)texte('identifiant', 50, true));
+            if (q('SELECT 1 FROM utilisateurs WHERE identifiant = ? AND id <> ?', [$id, $a['utilisateur_id']])->fetchColumn()) {
+                fail('Cet identifiant est déjà pris.');
+            }
+            q('UPDATE utilisateurs SET identifiant = ?, email = ? WHERE id = ?', [$id, email_du_corps(), $a['utilisateur_id']]);
+        }
+        q('UPDATE utilisateurs SET mot_de_passe = ?, mdp_change_le = ? WHERE id = ?', [$hash, time(), $a['utilisateur_id']]);
+        return (int)$a['utilisateur_id'];
+    });
+    ouvrir_session($uid);
+    out(['ok' => true, 'csrf' => csrf_token()]);
+}
+
+function identifiant_valide(string $id): string
+{
+    return preg_match('/^[\p{L}\p{N}._\-]{3,50}$/uD', $id) ? $id : fail('Identifiant : 3 à 50 lettres, chiffres, points ou tirets.');
+}
+
+/** Lien d'invitation pour l'autre parent. Impossible dès qu'il a choisi son mot de passe : son compte est à lui. */
+function r_inviter(): void
+{
+    $o = q('SELECT id, mot_de_passe IS NOT NULL AS actif FROM utilisateurs WHERE parent = ?', [autre(current_user()['parent'])])->fetch()
+        ?: fail('Compte introuvable.', 404);
+    if ($o['actif']) {
+        fail('L’autre parent a déjà son accès.', 409);
+    }
+    out(['lien' => acces_creer((int)$o['id'], 'invitation', ip())], 201);
+}
+
+// ======================= État de l'appli =======================
+
+function r_etat(): void
+{
+    $u = current_user();
+    $entiers = function (array $rows, array $cles): array {
+        foreach ($rows as &$r) {
+            foreach ($cles as $c) {
+                $r[$c] = $r[$c] === null ? null : (int)$r[$c];
+            }
+        }
+        return $rows;
+    };
+    out([
+        'utilisateur' => $u,
+        'titre' => (string)(config()['titre'] ?? 'Comptes partagés'),
+        'version' => APP_VERSION,
+        'autre_actif' => (bool)q('SELECT mot_de_passe IS NOT NULL FROM utilisateurs WHERE parent = ?', [autre($u['parent'])])->fetchColumn(),
+        'depenses' => $entiers(q('SELECT d.id, d.type, d.objet, d.montant, d.payeur, d.partage, d.date, d.note, d.reglement_id, d.version, u.parent AS cree_par
+            FROM depenses d LEFT JOIN utilisateurs u ON u.id = d.cree_par WHERE d.supprime_le IS NULL ORDER BY d.id DESC')->fetchAll(), ['id', 'montant', 'reglement_id', 'version']),
+        'reglements' => $entiers(q('SELECT id, de, montant, date, moyen, repris FROM reglements ORDER BY id DESC')->fetchAll(), ['id', 'montant', 'repris']),
+        'modeles' => $entiers(q('SELECT id, objet, montant, payeur, partage, dernier FROM modeles ORDER BY id')->fetchAll(), ['id', 'montant']),
+    ]);
+}
+
+// ======================= Dépenses =======================
+
+const PARTAGES = ['moitie', 'total', 'aucun'];
+
+function lire_depense(): array
+{
+    $partage = parmi('partage', PARTAGES);
+    return [
+        'objet' => texte('objet', 80, true),
+        'montant' => montant('montant', $partage === 'aucun' ? 0 : 1),
+        'payeur' => parmi('payeur', PARENTS_IDS),
+        'partage' => $partage,
+        'date' => jour('date'),
+        'note' => texte('note', 200),
+    ];
+}
+
+function r_depense_creer(): void
+{
+    $cle = cle_unique();
+    $d = lire_depense();
+    $b = body();
+    $mois = $b['mois'] ?? null;
+    if ($mois !== null && (!is_string($mois) || !preg_match('/^20\d\d-(0[1-9]|1[0-2])$/D', $mois))) {
+        fail('Mois invalide.');
+    }
+    $id = transaction(function () use ($cle, $d, $b, $mois) {
+        $deja = q('SELECT id FROM depenses WHERE cle = ?', [$cle])->fetchColumn();
+        if ($deja) {
+            return (int)$deja;
+        }
+        q('INSERT INTO depenses (cle, objet, montant, payeur, partage, date, note, cree_par) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [$cle, ...array_values($d), current_user()['id']]);
+        $id = (int)db()->lastInsertId();
+        if (is_int($b['modele_id'] ?? null) && $mois) {
+            // le frais mensuel retient le mois noté et le dernier montant payé
+            q('UPDATE modeles SET dernier = ?, montant = ? WHERE id = ? AND dernier < ?', [$mois, $d['montant'], $b['modele_id'], $mois]);
+        } elseif (($b['mensuel'] ?? false) === true) {
+            q('INSERT INTO modeles (objet, montant, payeur, partage, dernier) VALUES (?, ?, ?, ?, ?)',
+                [mb_substr($d['objet'], 0, 60), $d['montant'], $d['payeur'], $d['partage'], substr($d['date'] ?? date('Y-m-d'), 0, 7)]);
+        }
+        return $id;
+    });
+    out(['id' => $id], 201);
+}
+
+const DEJA_REGLEE = 'Cette ligne vient d’être modifiée, réglée ou supprimée. Vérifie la liste avant de recommencer.';
+
+function r_depense_modifier(array $m): void
+{
+    $d = lire_depense();
+    $n = q('UPDATE depenses SET objet = ?, montant = ?, payeur = ?, partage = ?, date = ?, note = ?, modifie_par = ?, version = version + 1
+            WHERE id = ? AND version = ? AND type = "depense" AND reglement_id IS NULL AND supprime_le IS NULL',
+        [...array_values($d), current_user()['id'], (int)$m[1], montant('version')])->rowCount();
+    $n === 1 ? out(['ok' => true]) : fail(DEJA_REGLEE, 409);
+}
+
+/** La ligne est seulement masquée : « Annuler » peut la remettre. */
+function r_depense_supprimer(array $m): void
+{
+    $n = q('UPDATE depenses SET supprime_le = NOW(), modifie_par = ?, version = version + 1 WHERE id = ? AND reglement_id IS NULL AND supprime_le IS NULL',
+        [current_user()['id'], (int)$m[1]])->rowCount();
+    $n === 1 ? out(['ok' => true]) : fail(DEJA_REGLEE, 409);
+}
+
+function r_depense_restaurer(array $m): void
+{
+    $n = q('UPDATE depenses SET supprime_le = NULL, modifie_par = ?, version = version + 1 WHERE id = ? AND supprime_le IS NOT NULL', [current_user()['id'], (int)$m[1]])->rowCount();
+    $n === 1 ? out(['ok' => true]) : fail('Cette ligne est déjà dans la liste.', 409);
+}
+
+// ======================= Remboursements =======================
+
+const MOYENS = ['Virement', 'Wero', 'Espèces', 'Autre'];
+
+/** Rembourser tout le solde classe les lignes ; un montant différent s'ajoute comme versement. */
+function r_regler(): void
+{
+    $cle = cle_unique();
+    $c = montant('montant', 0);
+    $date = jour('date') ?? date('Y-m-d');
+    $moyen = parmi('moyen', MOYENS);
+    $vu = ['montant' => montant('solde_vu', 0), 'de' => parmi('de', PARENTS_IDS), 'lignes' => montant('lignes_vues', 0)];
+    $r = transaction(function () use ($cle, $c, $date, $moyen, $vu) {
+        if (q('SELECT 1 FROM reglements WHERE cle = ? UNION SELECT 1 FROM depenses WHERE cle = ?', [$cle, $cle])->fetchColumn()) {
+            return ['ok' => true]; // envoi répété
+        }
+        $lignes = q('SELECT id, type, montant, payeur, partage FROM depenses WHERE reglement_id IS NULL AND supprime_le IS NULL FOR UPDATE')->fetchAll();
+        $s = bilan($lignes);
+        // le solde affiché doit être celui du serveur : sinon on réglerait une ligne que personne n'a vue
+        if (!$lignes || $s['montant'] !== $vu['montant'] || count($lignes) !== $vu['lignes'] || ($s['montant'] && $s['de'] !== $vu['de'])) {
+            fail('Les comptes viennent de changer. Vérifie le nouveau solde avant de recommencer.', 409);
+        }
+        if ($c === $s['montant']) {
+            q('INSERT INTO reglements (cle, de, montant, date, moyen, cree_par) VALUES (?, ?, ?, ?, ?, ?)', [$cle, $s['de'], $c, $date, $moyen, current_user()['id']]);
+            $rid = (int)db()->lastInsertId();
+            $ids = array_column($lignes, 'id');
+            q('UPDATE depenses SET reglement_id = ? WHERE id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')', [$rid, ...$ids]);
+            return ['ok' => true, 'solde' => true];
+        }
+        if ($c === 0) {
+            fail('Montant invalide.');
+        }
+        q('INSERT INTO depenses (cle, type, objet, montant, payeur, partage, date, note, cree_par) VALUES (?, "versement", "Versement", ?, ?, "total", ?, ?, ?)',
+            [$cle, $c, $s['de'], $date, $moyen, current_user()['id']]);
+        return ['ok' => true, 'solde' => false];
+    });
+    out($r, 201);
+}
+
+/** Seul le dernier remboursement s'annule, pour ne pas mélanger d'anciens comptes avec les nouveaux. */
+function r_reglement_annuler(array $m): void
+{
+    transaction(function () use ($m) {
+        $r = q('SELECT id, repris FROM reglements ORDER BY id DESC LIMIT 1 FOR UPDATE')->fetch();
+        if (!$r || (int)$r['id'] !== (int)$m[1] || $r['repris']) {
+            fail('Seul le dernier remboursement peut être annulé.', 409);
+        }
+        q('UPDATE depenses SET reglement_id = NULL WHERE reglement_id = ?', [$r['id']]);
+        q('DELETE FROM reglements WHERE id = ?', [$r['id']]);
+    });
+    out(['ok' => true]);
+}
+
+// ======================= Frais mensuels =======================
+
+function r_modele_supprimer(array $m): void
+{
+    q('DELETE FROM modeles WHERE id = ?', [(int)$m[1]]);
+    out(['ok' => true]);
+}
+
+function r_modele_creer(): void
+{
+    $dernier = body()['dernier'] ?? null;
+    if (!is_string($dernier) || !preg_match('/^20\d\d-(0[1-9]|1[0-2])$/D', $dernier)) {
+        fail('Mois invalide.');
+    }
+    q('INSERT INTO modeles (objet, montant, payeur, partage, dernier) VALUES (?, ?, ?, ?, ?)',
+        [texte('objet', 60, true), montant('montant', 0), parmi('payeur', PARENTS_IDS), parmi('partage', PARTAGES), $dernier]);
+    out(['id' => (int)db()->lastInsertId()], 201);
+}
+
+// ======================= Export CSV =======================
+
+function r_export(): void
+{
+    $rows = q('SELECT d.date, d.objet, d.type, d.montant, d.payeur, d.partage, d.note, d.reglement_id, r.date AS regle_le, r.repris
+               FROM depenses d LEFT JOIN reglements r ON r.id = d.reglement_id WHERE d.supprime_le IS NULL ORDER BY d.id')->fetchAll();
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="partage-' . date('Y-m-d') . '.csv"');
+    $f = fopen('php://output', 'w');
+    fwrite($f, "\xEF\xBB\xBF"); // pour Excel
+    // un texte qui commence par = + - @ serait lu comme une formule par le tableur
+    $sur = fn(?string $v) => $v !== null && preg_match('/^[=+\-@\t\r]/', $v) ? "'" . $v : $v;
+    $euros = fn(int $c) => number_format($c / 100, 2, ',', '');
+    fputcsv($f, ['Date', 'Objet', 'Montant', 'Payé par', 'Partage', 'Part due par l’autre', 'Remarque', 'Réglé', 'Réglé le'], ';', '"', '');
+    foreach ($rows as $r) {
+        fputcsv($f, [
+            $r['date'], $sur($r['objet']), $euros((int)$r['montant']), ucfirst($r['payeur']),
+            $r['type'] === 'versement' ? 'versement' : ['moitie' => 'moitié-moitié', 'total' => 'à rembourser en entier', 'aucun' => 'pas de partage'][$r['partage']],
+            $euros(part($r)), $sur($r['note']), $r['reglement_id'] ? 'oui' : 'non', $r['regle_le'],
+        ], ';', '"', '');
+    }
+    exit;
+}
+
+// ======================= Routage =======================
+
+$routes = [
+    // méthode, motif, fonction, droits
+    ['GET', 'me', 'r_me', 'public'],
+    ['POST', 'login', 'r_login', 'public'],
+    ['POST', 'mot-de-passe-oublie', 'r_mdp_oublie', 'public'],
+    ['POST', 'acces/verifier', 'r_acces_verifier', 'public'],
+    ['POST', 'acces', 'r_acces_utiliser', 'public'],
+    ['POST', 'logout', 'r_logout', 'parent'],
+    ['POST', 'mot-de-passe', 'r_mdp_changer', 'parent'],
+    ['PUT', 'mon-email', 'r_mon_email', 'parent'],
+    ['POST', 'invitation', 'r_inviter', 'parent'],
+    ['GET', 'etat', 'r_etat', 'parent'],
+    ['POST', 'depenses', 'r_depense_creer', 'parent'],
+    ['PUT', 'depenses/(\d{1,9})', 'r_depense_modifier', 'parent'],
+    ['DELETE', 'depenses/(\d{1,9})', 'r_depense_supprimer', 'parent'],
+    ['POST', 'depenses/(\d{1,9})/restaurer', 'r_depense_restaurer', 'parent'],
+    ['POST', 'reglements', 'r_regler', 'parent'],
+    ['DELETE', 'reglements/(\d{1,9})', 'r_reglement_annuler', 'parent'],
+    ['POST', 'modeles', 'r_modele_creer', 'parent'],
+    ['DELETE', 'modeles/(\d{1,9})', 'r_modele_supprimer', 'parent'],
+    ['GET', 'export', 'r_export', 'parent'],
+];
+
+try {
+    if (migrations_pending()) {
+        migrate();
+    }
+    $method = $_SERVER['REQUEST_METHOD'];
+    $path = is_string($_GET['r'] ?? null) ? trim($_GET['r'], '/') : '';
+    foreach ($routes as [$verb, $pattern, $fn, $droit]) {
+        if ($verb !== $method || !preg_match("#^$pattern$#D", $path, $m)) {
+            continue;
+        }
+        if ($method !== 'GET' && !str_starts_with($_SERVER['CONTENT_TYPE'] ?? '', 'application/json')) {
+            fail('Format attendu : JSON.', 415); // un formulaire d'un autre site ne peut pas envoyer ce type
+        }
+        if ($droit !== 'public') {
+            if (!current_user()) {
+                fail('Connexion nécessaire.', 401);
+            }
+            if ($method !== 'GET' && !hash_equals(csrf_token(), (string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''))) {
+                fail('Session expirée, recharge la page.', 419);
+            }
+        }
+        $fn($m);
+        exit;
+    }
+    fail('Route inconnue.', 404);
+} catch (HttpError $e) {
+    out(['erreur' => $e->getMessage()], $e->getCode() ?: 400);
+} catch (Throwable $e) {
+    error_log('[partage] ' . $e->getMessage() . ' ' . $e->getFile() . ':' . $e->getLine());
+    out(['erreur' => !empty(config()['debug']) ? $e->getMessage() : 'Erreur du serveur.'], 500);
+}

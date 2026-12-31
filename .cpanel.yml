@@ -1,0 +1,11 @@
+---
+# Exécuté par cPanel quand on clique sur « Deploy HEAD Commit » (Git Version Control).
+# Remet des droits lisibles par le serveur web : le clonage et les mises à jour
+# de cPanel créent parfois des fichiers que seul le propriétaire peut lire.
+# config.php et les sessions restent réservés au propriétaire.
+deployment:
+  tasks:
+    - export DEPLOYPATH=/home/design66/appli-partage
+    - /bin/find $DEPLOYPATH \( -path $DEPLOYPATH/.git -o -path $DEPLOYPATH/storage \) -prune -o -type d -exec /bin/chmod 755 {} +
+    - /bin/find $DEPLOYPATH \( -path $DEPLOYPATH/.git -o -path $DEPLOYPATH/storage -o -name config.php \) -prune -o -type f -exec /bin/chmod 644 {} +
+    - test ! -f $DEPLOYPATH/config/config.php || /bin/chmod 600 $DEPLOYPATH/config/config.php

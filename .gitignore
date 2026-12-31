@@ -1,0 +1,11 @@
+# Configuration locale (mots de passe de la base) : jamais sur GitHub
+config/config.php
+
+# Données d'exécution
+storage/*
+!storage/.gitkeep
+
+# Outils
+node_modules/
+.DS_Store
+*.log

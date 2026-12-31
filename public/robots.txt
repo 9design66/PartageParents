@@ -1,0 +1,6 @@
+# L'exploration est autorisée exprès : c'est la seule façon pour les moteurs de voir
+# la consigne « noindex » envoyée sur chaque page (en-tête X-Robots-Tag et balise meta).
+# Un « Disallow: / » les empêcherait de la lire, et une adresse trouvée ailleurs
+# pourrait alors apparaître quand même dans les résultats.
+User-agent: *
+Allow: /
