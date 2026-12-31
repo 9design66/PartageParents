@@ -1,6 +1,6 @@
 {
   "name": "tiagoparents",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "Tests de l'appli Partage (l'appli elle-même n'a besoin ni de Node ni de compilation).",
   "scripts": {

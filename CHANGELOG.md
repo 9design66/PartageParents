@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 1.1.1 (31/12/2026)
+
+- **Appli introuvable** : consignes aux moteurs de recherche renforcées (ni résultat, ni extrait, ni image, ni copie en cache).
+- **Aucun compte en plus** : la page d'installation répond « introuvable » dès que le premier compte existe. La base elle-même n'accepte que deux comptes, un par parent.
+
 ## 1.1.0 (31/12/2026)
 
 - **Nouveau nom** : « Suivi des dépenses partagées » (« Dépenses » sous l'icône du téléphone).

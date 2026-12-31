@@ -11,7 +11,7 @@ require __DIR__ . '/../app/bootstrap.php';
 require __DIR__ . '/../app/calcul.php';
 require __DIR__ . '/../app/acces.php';
 
-header('X-Robots-Tag: noindex');
+header('X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex');
 header('Cache-Control: no-store');
 $h = fn($v) => htmlspecialchars(is_string($v) ? $v : '', ENT_QUOTES);
 $champ = fn(string $k) => is_string($_POST[$k] ?? null) ? $_POST[$k] : '';
@@ -22,7 +22,9 @@ $code = (string)(config()['code_installation'] ?? '');
 try {
     migrate();
     if ((int)q('SELECT COUNT(*) FROM utilisateurs')->fetchColumn() > 0) {
-        $etat = 'installee';
+        // déjà installée : la page n'existe plus, pour personne
+        http_response_code(404);
+        exit('Page introuvable.');
     } elseif (strlen($code) < 12) {
         $etat = 'bloquee';
         $erreurs[] = 'Choisis d’abord un code_installation d’au moins 12 caractères dans config/config.php, puis recharge cette page.';
@@ -83,9 +85,6 @@ try {
 
 <?php if ($etat === 'finie'): ?>
   <p class="resultat">C’est prêt. Connecte-toi, puis invite l’autre parent depuis l’appli.</p>
-  <p><a href="/">Ouvrir l’appli</a></p>
-<?php elseif ($etat === 'installee'): ?>
-  <p>L’appli est déjà installée. Cette page ne fait plus rien.</p>
   <p><a href="/">Ouvrir l’appli</a></p>
 <?php elseif ($etat === 'formulaire'): ?>
   <form method="post" autocomplete="off">

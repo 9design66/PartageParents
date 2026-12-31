@@ -27,7 +27,8 @@ assert.match(h, /code d’installation n’est pas/); ok('installation refusée 
 h = await installer({ code: 'code-de-test-123', parent: 'papa', identifiant: 'fred', mot_de_passe: 'motdepasse1' });
 assert.match(h, /C’est prêt/); ok('installation avec le bon code');
 h = await installer({ code: 'code-de-test-123', parent: 'papa', identifiant: 'pirate', mot_de_passe: 'motdepasse1' });
-assert.match(h, /déjà installée/); ok('seconde installation refusée');
+assert.doesNotMatch(h, /<form|C’est prêt/);
+assert.equal((await fetch(`${URL_}/install.php`)).status, 404); ok('après l’installation, la page n’existe plus');
 
 // Sans connexion : rien
 const x = new Client();
@@ -214,5 +215,13 @@ assert.equal(sessions(), nb); ok('un visiteur ne crée pas de session sur le ser
   assert.match((await recevoir(async () => { throw new Error('réseau'); }))[1], /du nouveau/); ok('alerte affichée sur le téléphone, avec ou sans réseau');
 }
 
+for (const chemin of ['inscription', 'register', 'signup', 'utilisateurs', 'comptes']) for (const m of ['GET', 'POST', 'PUT']) assert.equal((await new Client().req(m, chemin, { identifiant: 'intrus', mot_de_passe: 'motdepasse9' })).s, 404, chemin);
+{ // même en écrivant directement dans la base, un troisième compte est refusé
+  const { execFileSync } = await import('node:child_process');
+  const r = execFileSync('php', ['-r', `require '${new URL('../app/bootstrap.php', import.meta.url).pathname}'; foreach (['papa', 'maman', 'autre'] as $p) { try { q('INSERT INTO utilisateurs (parent, identifiant) VALUES (?, ?)', [$p, "intrus$p"]); echo 'accepté '; } catch (PDOException $e) { echo 'refusé '; } }`]).toString();
+  assert.equal(r, 'refusé refusé refusé '); ok('aucune inscription possible, et la base refuse un troisième compte');
+}
+for (const c of ['/', '/index.html', '/manifest.webmanifest', '/js/main.js', '/sw.php', '/api/me', '/install.php']) assert.match((await fetch(URL_ + c)).headers.get('x-robots-tag') || '', /noindex/, c);
+ok('consigne « ne pas indexer » sur chaque adresse');
 const page = await fetch(URL_ + '/'); assert.match(page.headers.get('content-security-policy'), /default-src 'none'/); ok('en-têtes de sécurité');
 console.log(`\n${n} vérifications réussies`);

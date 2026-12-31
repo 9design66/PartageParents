@@ -51,7 +51,7 @@ Copier `config/config.sample.php` en `config/config.php` et remplir la base, l'u
 
 ### 6. Créer son compte
 
-Ouvrir https://tiago.9design66.com/install.php, entrer le code d'installation et créer son compte. Les lignes du tableau sont déjà là. La page se désactive ensuite toute seule.
+Ouvrir https://tiago.9design66.com/install.php, entrer le code d'installation et créer son compte. Les lignes du tableau sont déjà là. La page répond ensuite « introuvable ».
 
 ### 7. Inviter l'autre parent
 

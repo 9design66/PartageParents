@@ -60,6 +60,7 @@ Menu → Signaler → « Copier pour Claude », collé dans une conversation. Tr
    - la politique CSP interdit scripts et styles écrits dans la page : pas de `style="…"` ni de `onclick="…"`, pas de fichier venu d'un autre site.
 3. **Les deux parents ont exactement les mêmes droits.** Aucun ne peut réinitialiser ou lire le compte de l'autre.
    Toute écriture passe par `noter()` dans la même transaction : rien ne change sans que l'autre le voie.
+   L'appli doit rester introuvable et fermée : pas d'inscription, deux comptes au maximum (`parent` unique en base), `noindex` partout, `install.php` en 404 après l'installation.
 4. **Mise en ligne** : augmenter `APP_VERSION`, compléter `CHANGELOG.md`, ajouter tout nouveau fichier JS ou CSS à `FICHIERS` dans `public/sw.php`. Pousser sur `main` = mettre en ligne : tester avant.
 5. **Simplicité** : ni framework ni compilation. Interface en français, tutoiement, cibles de 44 px, une couleur par parent (`--papa`, `--maman`).
 6. Mot de passe perdu sans e-mail de secours : seul Frédéric peut dépanner, depuis phpMyAdmin (`UPDATE utilisateurs SET mot_de_passe = NULL WHERE parent = 'maman'`), puis « Créer le lien » dans l'appli.
