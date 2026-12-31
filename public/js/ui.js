@@ -2,6 +2,8 @@
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 /** Échappe un texte avant de l'insérer dans du HTML. À utiliser pour TOUTE donnée. */
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
+/** Texte du journal : espaces insécables, pour ne jamais laisser un guillemet ou un € seul à la ligne */
+export const typo = (v) => esc(v).replace(/« /g, '«\u00a0').replace(/ (»|€|:)/g, '\u00a0$1');
 export const $ = (id) => document.getElementById(id);
 export const NOM = { papa: 'Papa', maman: 'Maman' };
 

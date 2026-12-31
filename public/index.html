@@ -4,8 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
-  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#1c1c1c" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#4b2440">
   <meta name="apple-mobile-web-app-title" content="Dépenses">
   <title>Suivi des dépenses partagées</title>
   <link rel="manifest" href="/manifest.webmanifest">
@@ -16,73 +15,74 @@
 <body class="page-seule">
 <div id="hors-ligne" role="status" hidden>Pas de réseau. Voici la dernière copie, en lecture seule.</div>
 
-<main id="porte"><span class="marque" aria-hidden="true"><i></i></span><h1>Suivi des dépenses partagées</h1><noscript>Cette appli a besoin de JavaScript.</noscript></main>
+<main id="porte"><span class="marque" aria-hidden="true"></span><h1>Suivi des dépenses partagées</h1><noscript>Cette appli a besoin de JavaScript.</noscript></main>
 
 <div id="appli" hidden>
 <header id="haut">
-  <div id="entete" class="marge"><p>Suivi des dépenses partagées</p><button type="button" class="texte" id="b-menu">Menu</button></div>
-  <h1 id="phrase" class="marge" aria-live="polite"></h1>
-  <figure id="encres" class="marge">
-    <p class="papa" id="e-papa"></p>
-    <div id="plaque" aria-hidden="true"><span id="b-papa"></span><span id="b-maman"></span><span id="b-deux"></span><div id="reste"></div></div>
-    <p class="maman" id="e-maman"></p>
-  </figure>
-  <div class="marge"><div id="actions"><button type="button" class="plein" id="b-ajout">Ajouter</button><button type="button" id="b-regle">Rembourser</button></div></div>
+  <div class="barre marge"><p>Suivi des dépenses partagées</p>
+    <button type="button" class="icone" id="b-recap" aria-label="Partager le récap" data-pic="partager"></button>
+    <button type="button" class="icone" id="b-menu" aria-label="Menu" data-pic="menu"></button></div>
+  <div class="marge" aria-live="polite">
+    <h1 id="phrase"></h1>
+    <button type="button" id="b-calcul" aria-expanded="false" aria-controls="calcul">Voir le calcul</button>
+    <dl id="calcul" hidden></dl>
+  </div>
 </header>
 
 <main>
-<section class="marge"><div id="nouveau" hidden>
+<section class="marge avis" id="a-confirmer" hidden></section>
+<section class="marge avis" id="nouveau" hidden>
   <h2>Depuis ta dernière visite</h2><ul id="l-nouveau"></ul>
   <div class="rangee"><button type="button" id="b-vu">J’ai vu</button></div>
-</div></section>
-
-<section class="marge" id="ledger">
-  <div class="t"><h2 class="papa">Revient à Papa</h2><h2 class="maman">Revient à Maman</h2>
-    <div class="cote c-papa" id="l-papa"></div><div class="cote c-maman" id="l-maman"></div>
-    <p class="total"><span id="t-papa"></span></p><p class="total"><span id="t-maman"></span></p></div>
-  <p class="aide" id="aide-t">Touche une ligne pour la modifier ou y ajouter une note.</p>
 </section>
 
-<section class="marge"><div id="proposer" hidden>
+<section id="comptes" aria-label="À régler">
+  <div class="cote c-papa"><h2>Papa</h2><div id="l-papa"></div></div>
+  <div class="cote c-maman"><h2>Maman</h2><div id="l-maman"></div></div>
+  <p class="total c-papa" id="t-papa"></p><p class="total c-maman" id="t-maman"></p>
+</section>
+<p class="aide marge" id="aide-t">Touche une ligne pour la modifier, y ajouter une note ou dire que tu n’es pas d’accord.</p>
+
+<section class="marge avis" id="proposer" hidden>
   <h2 id="t-proposer"></h2><p>Un message s’affiche sur ce téléphone, même quand l’appli est fermée.</p>
   <div class="rangee"><button type="button" class="plein" id="b-alertes-oui">Activer les alertes</button><button type="button" class="texte" id="b-alertes-non">Pas maintenant</button></div>
-</div></section>
+</section>
 
-<section class="marge" id="mensuel"><h2>Frais et aides réguliers</h2><div id="modeles"></div>
-  <p class="aide">Rien n’est compté tant que tu ne l’as pas noté.</p></section>
+<section class="marge" id="mensuel"><h2><span data-pic="boucle"></span>Frais et aides réguliers</h2><div id="modeles"></div></section>
 
-<section class="marge"><div id="inviter" hidden>
+<section class="marge avis" id="inviter" hidden>
   <h2 id="t-inviter"></h2><p>Envoie un lien : l’autre parent choisit son mot de passe et voit les mêmes comptes que toi.</p>
   <div class="rangee"><button type="button" class="plein" id="b-inviter">Créer le lien</button></div>
-</div></section>
+</section>
 
 <section class="marge" id="archives">
-  <details id="d-reglees"><summary><h2 id="t-reglees">Déjà réglé</h2></summary>
+  <details id="d-reglees"><summary><h2><span data-pic="coche"></span><span id="t-reglees">Déjà réglé</span></h2></summary>
     <label for="cherche">Chercher une dépense</label><input id="cherche" type="search" placeholder="Coiffeur, cadeau" autocomplete="off">
     <div id="lots"></div></details>
-  <details id="d-journal"><summary><h2>Derniers changements</h2></summary><div id="journal"></div></details>
+  <details id="d-journal"><summary><h2><span data-pic="horloge"></span>Derniers changements</h2></summary><div id="journal"></div></details>
 </section>
 </main>
+<div id="actions"><button type="button" id="b-ajout"><span data-pic="plus"></span>Ajouter</button><button type="button" id="b-regle"><span data-pic="virement"></span>Rembourser</button></div>
 </div>
 
-<dialog id="dlg-menu" aria-labelledby="t-menu"><div class="pile">
-  <h2 id="t-menu">Menu</h2>
-  <div id="menu-liste">
-    <button type="button" id="m-recap">Envoyer un récap</button>
-    <button type="button" id="m-signaler">Signaler un problème ou une idée</button>
-    <button type="button" id="m-alertes">Alertes sur ce téléphone</button>
-    <button type="button" id="m-compte">Mon compte</button>
+<dialog id="dlg-menu" aria-labelledby="t-menu">
+  <div class="barre marge"><h2 id="t-menu">Menu</h2><button type="button" class="icone" data-fermer aria-label="Fermer" data-pic="croix"></button></div>
+  <div id="menu-liste" class="marge">
+    <button type="button" id="m-recap"><span data-pic="partager"></span>Partager le récap</button>
+    <button type="button" id="m-alertes"><span data-pic="cloche"></span>Alertes et rappel du mois</button>
+    <button type="button" id="m-signaler"><span data-pic="bulle"></span>Signaler un problème ou une idée</button>
+    <button type="button" id="m-compte"><span data-pic="personne"></span>Mon compte</button>
   </div>
-  <div class="pied"><button type="button" data-fermer>Fermer</button></div>
-</div></dialog>
+</dialog>
 
 <dialog id="dlg-depense" aria-labelledby="t-depense"><form id="f-depense" novalidate>
-  <h2 id="t-depense"></h2>
+  <div class="tete"><h2 id="t-depense"></h2><button type="button" class="icone" data-fermer aria-label="Fermer" data-pic="croix"></button></div>
   <fieldset><legend>C’est quoi ?</legend><div class="choix deux">
     <label><input type="radio" name="type-ligne" value="depense">Une dépense</label>
     <label><input type="radio" name="type-ligne" value="recette">De l’argent reçu</label>
   </div></fieldset>
-  <div><label for="objet" id="l-objet">C’est pour quoi ?</label><input id="objet" maxlength="80" autocomplete="off" placeholder="Coiffeur, cadeau, cantine"></div>
+  <div><label for="objet" id="l-objet">C’est pour quoi ?</label><div class="avec-pic"><button type="button" id="b-pic" aria-expanded="false" aria-controls="choix-pic"></button><input id="objet" maxlength="80" autocomplete="off" placeholder="Coiffeur, cadeau, cantine"></div>
+    <div id="choix-pic" role="group" aria-label="Choisir un picto" hidden></div></div>
   <div class="paire">
     <div><label for="montant">Montant en €</label><input id="montant" inputmode="decimal" autocomplete="off" placeholder="0,00"></div>
     <div><label for="date">Date</label><input id="date" type="date" min="2000-01-01" max="2099-12-31"></div>
@@ -91,22 +91,28 @@
     <label class="papa"><input type="radio" name="payeur" value="papa">Papa</label>
     <label class="maman"><input type="radio" name="payeur" value="maman">Maman</label>
   </div></fieldset>
-  <fieldset><legend>On fait comment ?</legend><div class="choix">
-    <label><input type="radio" name="partage" value="moitie">Moitié-moitié</label>
-    <label><input type="radio" name="partage" value="total"><span id="l-total"></span></label>
-    <label><input type="radio" name="partage" value="aucun">Pas de partage, juste pour info</label>
-  </div></fieldset>
+  <div><label for="partage">On fait comment ?</label><div class="liste"><select id="partage"><option value="moitie">Moitié-moitié</option><option value="total" id="l-total"></option><option value="aucun">Pas de partage, juste pour info</option></select></div></div>
   <div><label for="note">Note</label><textarea id="note" maxlength="1000" rows="3" placeholder="Une précision pour l’autre parent (facultatif)"></textarea></div>
   <div id="z-frequence"><label for="frequence">Ça revient ?</label><div class="liste"><select id="frequence"><option value="0">Non, une seule fois</option><option value="1">Chaque mois</option><option value="2">Tous les 2 mois</option><option value="3">Chaque trimestre</option><option value="6">Chaque semestre</option><option value="12">Chaque année</option></select></div></div>
+  <label class="coche" id="z-auto"><input type="checkbox" id="auto"><span>L’ajouter tout seul les prochaines fois</span></label>
   <label class="coche" id="z-vire"><input type="checkbox" id="deja-vire"><span id="l-vire"></span></label>
   <p class="resultat" id="resultat" role="status"></p>
   <p class="gris" id="auteur" hidden></p>
   <p class="erreur" role="alert" hidden></p>
-  <div class="pied"><button class="plein" type="submit">Enregistrer</button><button type="button" data-fermer>Annuler</button><button type="button" class="texte" id="b-suppr">Supprimer</button></div>
+  <div class="pied"><button class="plein" type="submit">Enregistrer</button><button type="button" class="texte" id="b-pas-accord">Pas d’accord</button><button type="button" class="texte" id="b-suppr">Supprimer</button></div>
+</form></dialog>
+
+<dialog id="dlg-accord" aria-labelledby="t-accord"><form id="f-accord" novalidate>
+  <div class="tete"><h2 id="t-accord"></h2><button type="button" class="icone" data-fermer aria-label="Fermer" data-pic="croix"></button></div>
+  <p id="i-accord" class="gris"></p>
+  <div id="l-messages"></div>
+  <div><label for="message" id="l-message"></label><textarea id="message" maxlength="500" rows="3"></textarea></div>
+  <p class="erreur" role="alert" hidden></p>
+  <div class="pied"><button class="plein" type="submit">Envoyer</button><button type="button" id="b-accord">C’est bon, je suis d’accord</button><button type="button" class="texte" id="b-corriger">Modifier la ligne</button></div>
 </form></dialog>
 
 <dialog id="dlg-modele" aria-labelledby="t-modele"><form id="f-modele" novalidate>
-  <h2 id="t-modele">Modifier le frais régulier</h2>
+  <div class="tete"><h2 id="t-modele">Modifier le frais régulier</h2><button type="button" class="icone" data-fermer aria-label="Fermer" data-pic="croix"></button></div>
   <div><label for="m-objet">Nom</label><input id="m-objet" maxlength="60" autocomplete="off"></div>
   <div><label for="m-frequence">Fréquence</label><div class="liste"><select id="m-frequence"><option value="1">Chaque mois</option><option value="2">Tous les 2 mois</option><option value="3">Chaque trimestre</option><option value="6">Chaque semestre</option><option value="12">Chaque année</option></select></div></div>
   <div class="paire">
@@ -117,24 +123,22 @@
     <label class="papa"><input type="radio" name="m-payeur" value="papa">Papa</label>
     <label class="maman"><input type="radio" name="m-payeur" value="maman">Maman</label>
   </div></fieldset>
-  <fieldset><legend>On fait comment ?</legend><div class="choix">
-    <label><input type="radio" name="m-partage" value="moitie">Moitié-moitié</label>
-    <label><input type="radio" name="m-partage" value="total"><span id="l-m-total"></span></label>
-    <label><input type="radio" name="m-partage" value="aucun">Pas de partage, juste pour info</label>
-  </div></fieldset>
+  <div><label for="m-partage">On fait comment ?</label><div class="liste"><select id="m-partage"><option value="moitie">Moitié-moitié</option><option value="total" id="l-m-total"></option><option value="aucun">Pas de partage, juste pour info</option></select></div></div>
+  <label class="coche"><input type="checkbox" id="m-auto"><span id="l-m-auto"></span></label>
   <p class="erreur" role="alert" hidden></p>
-  <div class="pied"><button class="plein" type="submit">Enregistrer</button><button type="button" data-fermer>Annuler</button><button type="button" class="texte" id="b-arreter">Arrêter ce frais régulier</button></div>
+  <div class="pied"><button class="plein" type="submit">Enregistrer</button><button type="button" class="texte" id="b-arreter">Arrêter ce frais régulier</button></div>
 </form></dialog>
 
 <dialog id="dlg-note" aria-labelledby="t-note"><form id="f-note" novalidate>
-  <h2 id="t-note"></h2><p id="i-note" class="gris"></p>
+  <div class="tete"><h2 id="t-note"></h2><button type="button" class="icone" data-fermer aria-label="Fermer" data-pic="croix"></button></div><p id="i-note" class="gris"></p>
+  <div id="l-note-messages"></div>
   <div><label for="note-seule">Note</label><textarea id="note-seule" maxlength="1000" rows="4" placeholder="Une précision pour l’autre parent"></textarea></div>
   <p class="erreur" role="alert" hidden></p>
-  <div class="pied"><button class="plein" type="submit">Enregistrer</button><button type="button" data-fermer>Fermer</button><button type="button" class="texte" id="b-suppr-versement">Supprimer ce versement</button></div>
+  <div class="pied"><button class="plein" type="submit">Enregistrer</button><button type="button" class="texte" id="b-suppr-versement">Supprimer ce versement</button></div>
 </form></dialog>
 
 <dialog id="dlg-regler" aria-labelledby="t-regler"><form id="f-regler" novalidate>
-  <h2 id="t-regler">Noter un remboursement</h2>
+  <div class="tete"><h2 id="t-regler">Noter un remboursement</h2><button type="button" class="icone" data-fermer aria-label="Fermer" data-pic="croix"></button></div>
   <div class="paire">
     <div><label for="r-montant">Montant en €</label><input id="r-montant" inputmode="decimal" autocomplete="off"></div>
     <div><label for="r-date">Date</label><input id="r-date" type="date" min="2000-01-01" max="2099-12-31"></div>
@@ -146,11 +150,11 @@
   </div></fieldset>
   <p class="resultat" id="r-resultat" role="status"></p>
   <p class="erreur" role="alert" hidden></p>
-  <div class="pied"><button class="plein" type="submit">Enregistrer</button><button type="button" data-fermer>Annuler</button></div>
+  <div class="pied"><button class="plein" type="submit">Enregistrer</button></div>
 </form></dialog>
 
 <dialog id="dlg-signaler" aria-labelledby="t-signaler"><div class="pile">
-  <h2 id="t-signaler">Signaler un problème ou une idée</h2>
+  <div class="tete"><h2 id="t-signaler">Signaler un problème ou une idée</h2><button type="button" class="icone" data-fermer aria-label="Fermer" data-pic="croix"></button></div>
   <form id="f-signaler" novalidate>
     <fieldset><legend>De quoi s’agit-il ?</legend><div class="choix deux">
       <label><input type="radio" name="type" value="bug">Ça ne marche pas</label>
@@ -158,27 +162,28 @@
     </div></fieldset>
     <div><label for="s-texte">Explique en quelques mots</label><textarea id="s-texte" maxlength="2000" rows="4" placeholder="Ce que tu faisais, ce qui s’est passé, ce que tu voudrais"></textarea></div>
     <p class="erreur" role="alert" hidden></p>
-    <div class="pied"><button class="plein" type="submit">Envoyer</button><button type="button" data-fermer>Fermer</button></div>
+    <div class="pied"><button class="plein" type="submit">Envoyer</button></div>
   </form>
   <div id="l-signalements"></div>
 </div></dialog>
 
 <dialog id="dlg-alertes" aria-labelledby="t-alertes"><div class="pile">
-  <h2 id="t-alertes">Alertes sur ce téléphone</h2><p id="etat-alertes"></p>
+  <div class="tete"><h2 id="t-alertes">Alertes sur ce téléphone</h2><button type="button" class="icone" data-fermer aria-label="Fermer" data-pic="croix"></button></div><p id="etat-alertes"></p>
+  <label class="coche" id="z-rappel"><input type="checkbox" id="rappel"><span>Rappel au début du mois : où en est le solde, et les frais à noter</span></label>
   <p class="erreur" role="alert" hidden></p>
-  <div class="pied"><button type="button" class="plein" id="b-alertes"></button><button type="button" data-fermer>Fermer</button></div>
+  <div class="pied"><button type="button" class="plein" id="b-alertes"></button></div>
 </div></dialog>
 
 <dialog id="dlg-copier" aria-labelledby="t-copier"><div class="pile">
-  <h2 id="t-copier"></h2><p id="aide-copier"></p>
+  <div class="tete"><h2 id="t-copier"></h2><button type="button" class="icone" data-fermer aria-label="Fermer" data-pic="croix"></button></div><p id="aide-copier"></p>
   <pre class="texte-copie" id="a-copier"></pre>
-  <div class="pied"><button type="button" class="plein" id="b-copier">Copier</button><button type="button" data-fermer>Fermer</button></div>
+  <div class="pied"><button type="button" class="plein" id="b-partager"><span data-pic="partager"></span>Partager</button><button type="button" id="b-copier"><span data-pic="copier"></span><span id="l-copier">Copier</span></button></div>
 </div></dialog>
 
 <dialog id="dlg-annuler" aria-labelledby="t-annuler"><div class="pile">
-  <h2 id="t-annuler">Annuler ce remboursement ?</h2><p id="aide-annuler"></p>
+  <div class="tete"><h2 id="t-annuler">Annuler ce remboursement ?</h2><button type="button" class="icone" data-fermer aria-label="Fermer" data-pic="croix"></button></div><p id="aide-annuler"></p>
   <p class="erreur" role="alert" hidden></p>
-  <div class="pied"><button type="button" class="plein" id="b-annuler">Oui, l’annuler</button><button type="button" data-fermer>Non, le garder</button></div>
+  <div class="pied"><button type="button" class="plein" id="b-annuler">Oui, l’annuler</button></div>
 </div></dialog>
 
 <dialog id="dlg-compte" aria-labelledby="t-compte"><div class="pile" id="compte"></div></dialog>

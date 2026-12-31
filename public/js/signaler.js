@@ -19,7 +19,7 @@ export function brancher(d, r, c) {
     const b = e.target.closest('button');
     if (!b) return;
     if (b.id === 'copier-signalements') {
-      copier('Signalements', 'À coller dans un message ou une note.', [`Signalements, Suivi des dépenses partagées (version ${donnees().version})`, ...donnees().signalements.map((s, i) =>
+      copier('Signalements', 'Toute la liste, avec l’état de chacun.', [`Signalements, Suivi des dépenses partagées (version ${donnees().version})`, ...donnees().signalements.map((s, i) =>
         `${i + 1}. ${s.type === 'bug' ? 'Problème' : 'Changement'} (${+s.traite ? 'traité' : 'à traiter'}), ${NOM[s.parent]}, ${enHeure(s.le)}\n${s.texte}\n${s.contexte || ''}`.trim())].join('\n\n'));
       return;
     }
@@ -44,7 +44,7 @@ function lister() {
     <p><b>${s.type === 'bug' ? 'Problème' : 'Changement'}</b>${+s.traite ? ', traité' : ''}</p><p class="note">${esc(s.texte)}</p><p class="gris">${NOM[s.parent]}, ${esc(enHeure(s.le))}</p>
     <div class="rangee"><button type="button" class="texte" data-traite="${+s.id}" data-vers="${+s.traite ? 0 : 1}">${+s.traite ? 'Remettre à traiter' : 'Marquer comme traité'}</button>
     <button type="button" class="texte" data-supprimer="${+s.id}">Supprimer</button></div></article>`).join('')}
-    ${donnees().signalements.length ? '<button type="button" id="copier-signalements">Copier les signalements</button>' : ''}`;
+    ${donnees().signalements.length ? '<button type="button" id="copier-signalements">Partager ou copier la liste</button>' : ''}`;
 }
 export function fenetreSignaler() {
   supprimes.clear();

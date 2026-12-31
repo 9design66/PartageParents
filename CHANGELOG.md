@@ -1,5 +1,18 @@
 # Journal des versions
 
+## 1.3.0 (31/12/2026)
+
+- **Nouveau graphisme** : prune pour le solde et les boutons, bleu doux pour Papa, rose pour Maman. Titre plus petit, colonnes « Papa » et « Maman », moins de texte. Nouvelle icône.
+- **Pictos** : un par type de dépense, choisi d'après le nom. On peut le changer en touchant le picto dans la fiche.
+- **Partager** : le récap, les signalements et le lien d'invitation partent par WhatsApp, SMS ou mail. « Copier » reste à côté.
+- **L'appli parle à chacun** : « Maman te doit 31,92 € » pour l'un, « Tu dois 31,92 € à Papa » pour l'autre. Toucher le solde montre le calcul.
+- **« Bien reçu »** : celui qui est remboursé confirme d'un geste.
+- **« Pas d'accord »** : on conteste une ligne avec un mot d'explication, l'autre répond, et tout reste sur la dépense.
+- **Frais réguliers ajoutés tout seuls** : une case à cocher sur chaque frais. Sinon, le bouton « Noter » reste.
+- **Rappel du mois** : le 1er, une alerte avec le solde et les frais à noter (demande une tâche Cron, voir README). Chacun peut couper le sien.
+- « On fait comment ? » devient une liste déroulante, sur moitié-moitié par défaut.
+- Ajouter et Rembourser toujours en bas de l'écran, et une croix en haut à droite pour fermer le menu et les fenêtres.
+
 ## 1.2.1 (31/12/2026)
 
 - **Signalements** : « Supprimer », que le signalement soit traité ou non, avec « Remettre » tant que la fenêtre est ouverte.

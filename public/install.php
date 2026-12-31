@@ -79,7 +79,7 @@ try {
 <link rel="stylesheet" href="/css/app.css">
 </head>
 <body class="page-seule">
-<span class="marque" aria-hidden="true"><i></i></span>
+<span class="marque" aria-hidden="true"></span>
 <h1>Installer le suivi des dépenses partagées</h1>
 <?php foreach ($erreurs as $e): ?><p class="erreur"><?= $h($e) ?></p><?php endforeach; ?>
 

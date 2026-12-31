@@ -83,6 +83,16 @@ function reveiller(string $adresse): bool
     return $code !== 404 && $code !== 410;
 }
 
+/** Réveille les appareils choisis, et oublie ceux qui ne répondent plus. $ou est écrit par l'appli, jamais par un visiteur. */
+function reveiller_appareils(string $ou, array $params): void
+{
+    foreach (q("SELECT id, adresse FROM abonnements WHERE $ou ORDER BY id DESC LIMIT 20", $params)->fetchAll() as $a) {
+        if (!adresse_push_valide($a['adresse']) || !reveiller($a['adresse'])) {
+            q('DELETE FROM abonnements WHERE id = ?', [$a['id']]);
+        }
+    }
+}
+
 /** Prévient les appareils de l'autre parent, une fois la réponse envoyée et seulement si tout s'est bien passé. */
 function prevenir_autre(int $auteur): void
 {
@@ -102,11 +112,7 @@ function prevenir_autre(int $auteur): void
             litespeed_finish_request();
         }
         try {
-            foreach (q('SELECT id, adresse FROM abonnements WHERE utilisateur_id <> ? ORDER BY id DESC LIMIT 10', [$auteur])->fetchAll() as $a) {
-                if (!adresse_push_valide($a['adresse']) || !reveiller($a['adresse'])) {
-                    q('DELETE FROM abonnements WHERE id = ?', [$a['id']]);
-                }
-            }
+            reveiller_appareils('utilisateur_id <> ?', [$auteur]);
         } catch (Throwable $e) {
             error_log('[tiagoparents] alertes : ' . $e->getMessage()); // une alerte ratée ne bloque jamais une dépense
         }

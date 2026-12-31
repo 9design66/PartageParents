@@ -11,6 +11,7 @@ require __DIR__ . '/../app/bootstrap.php';
 require __DIR__ . '/../app/calcul.php';
 require __DIR__ . '/../app/acces.php';
 require __DIR__ . '/../app/alertes.php';
+require __DIR__ . '/../app/regulier.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
@@ -324,11 +325,6 @@ function r_inviter(): void
 
 // ======================= Journal : chaque changement est visible des deux parents =======================
 
-function euros(int $c): string
-{
-    return number_format($c / 100, 2, ',', ' ') . ' €';
-}
-
 /** $alerter = false : noté dans le journal, sans faire sonner le téléphone de l'autre */
 function noter(string $texte, bool $alerter = true): void
 {
@@ -352,11 +348,11 @@ function differences(array $avant, array $apres): string
         'objet' => fn($v) => "« $v »", 'montant' => fn($v) => euros((int)$v), 'payeur' => fn($v) => ucfirst($v), 'partage' => fn($v) => $partage[$v],
         'date' => fn($v) => $v ? date('d/m/Y', strtotime($v)) : 'sans date', 'note' => fn($v) => $v ? '« ' . extrait($v) . ' »' : 'aucune',
     ];
-    $noms = ['type' => 'type', 'objet' => 'nom', 'montant' => 'montant', 'payeur' => 'payé par', 'partage' => 'partage', 'date' => 'date', 'note' => 'note', 'tous_les' => 'fréquence', 'prochain' => 'prochaine fois'];
+    $noms = ['type' => 'type', 'objet' => 'nom', 'montant' => 'montant', 'payeur' => 'payé par', 'partage' => 'partage', 'date' => 'date', 'note' => 'note', 'tous_les' => 'fréquence', 'prochain' => 'prochaine fois', 'auto' => 'ajout automatique'];
     $d = [];
     foreach ($noms as $k => $nom) {
         if (array_key_exists($k, $apres) && (string)$avant[$k] !== (string)$apres[$k]) {
-            $d[] = "$nom {$dire[$k]($avant[$k])} → {$dire[$k]($apres[$k])}";
+            $d[] = $k === 'auto' ? ($apres[$k] ? 's’ajoutera tout seul' : 'ne s’ajoutera plus tout seul') : "$nom {$dire[$k]($avant[$k])} → {$dire[$k]($apres[$k])}";
         }
     }
     return implode(', ', $d);
@@ -367,6 +363,13 @@ function differences(array $avant, array $apres): string
 function r_etat(): void
 {
     $u = current_user();
+    try {
+        if (ajouter_auto()) {
+            prevenir_autre((int)$u['id']);
+        }
+    } catch (Throwable $e) {
+        error_log('[tiagoparents] ajout automatique : ' . $e->getMessage()); // ne bloque jamais l'ouverture
+    }
     $entiers = function (array $rows, array $cles): array {
         foreach ($rows as &$r) {
             foreach ($cles as $c) {
@@ -376,33 +379,36 @@ function r_etat(): void
         return $rows;
     };
     out([
-        'utilisateur' => $u,
+        'utilisateur' => ['rappel' => (int)$u['rappel']] + $u,
         'version' => APP_VERSION,
         'autre_actif' => (bool)q('SELECT mot_de_passe IS NOT NULL FROM utilisateurs WHERE parent = ?', [autre($u['parent'])])->fetchColumn(),
-        'depenses' => $entiers(q('SELECT d.id, d.type, d.objet, d.montant, d.payeur, d.partage, d.date, d.note, d.reglement_id, d.version, u.parent AS cree_par
-            FROM depenses d LEFT JOIN utilisateurs u ON u.id = d.cree_par WHERE d.supprime_le IS NULL ORDER BY d.id DESC')->fetchAll(), ['id', 'montant', 'reglement_id', 'version']),
-        'reglements' => $entiers(q('SELECT id, de, montant, date, moyen, repris FROM reglements ORDER BY id DESC')->fetchAll(), ['id', 'montant', 'repris']),
+        'depenses' => $entiers(q('SELECT d.id, d.type, d.objet, d.montant, d.payeur, d.partage, d.date, d.note, d.categorie, d.desaccord_de, d.recu_le IS NOT NULL AS recu, d.reglement_id, d.version, u.parent AS cree_par, v.parent AS modifie_par
+            FROM depenses d LEFT JOIN utilisateurs u ON u.id = d.cree_par LEFT JOIN utilisateurs v ON v.id = d.modifie_par WHERE d.supprime_le IS NULL ORDER BY d.id DESC')->fetchAll(), ['id', 'montant', 'recu', 'reglement_id', 'version']),
+        'messages' => $entiers(q('SELECT m.id, m.depense_id, m.texte, u.parent, DATE_FORMAT(m.cree_le, "%Y-%m-%dT%H:%i:%sZ") AS le FROM messages m
+            JOIN utilisateurs u ON u.id = m.utilisateur_id JOIN depenses d ON d.id = m.depense_id WHERE d.supprime_le IS NULL ORDER BY m.id')->fetchAll(), ['id', 'depense_id']),
+        'reglements' => $entiers(q('SELECT id, de, montant, date, moyen, repris, DATE_FORMAT(recu_le, "%Y-%m-%dT%H:%i:%sZ") AS recu_le FROM reglements ORDER BY id DESC')->fetchAll(), ['id', 'montant', 'repris']),
         // « dernier » : pour les téléphones encore en version 1.1
-        'modeles' => $entiers(q('SELECT id, type, objet, montant, payeur, partage, tous_les, prochain, DATE_FORMAT(DATE_SUB(CONCAT(prochain, "-01"), INTERVAL 1 MONTH), "%Y-%m") AS dernier
-            FROM modeles ORDER BY prochain, id')->fetchAll(), ['id', 'montant', 'tous_les']),
-        'journal' => q('SELECT j.id, j.texte, u.parent, DATE_FORMAT(j.le, "%Y-%m-%dT%H:%i:%sZ") AS le FROM journal j JOIN utilisateurs u ON u.id = j.utilisateur_id ORDER BY j.id DESC LIMIT 200')->fetchAll(),
+        'modeles' => $entiers(q('SELECT id, type, objet, montant, payeur, partage, tous_les, prochain, auto, categorie, DATE_FORMAT(DATE_SUB(CONCAT(prochain, "-01"), INTERVAL 1 MONTH), "%Y-%m") AS dernier
+            FROM modeles ORDER BY prochain, id')->fetchAll(), ['id', 'montant', 'tous_les', 'auto']),
+        'journal' => q('SELECT j.id, j.texte, u.parent, DATE_FORMAT(j.le, "%Y-%m-%dT%H:%i:%sZ") AS le FROM journal j LEFT JOIN utilisateurs u ON u.id = j.utilisateur_id ORDER BY j.id DESC LIMIT 200')->fetchAll(),
         'nouveautes' => nouveautes(),
         'signalements' => q('SELECT s.id, s.type, s.texte, s.contexte, s.traite, u.parent, DATE_FORMAT(s.cree_le, "%Y-%m-%dT%H:%i:%sZ") AS le FROM signalements s JOIN utilisateurs u ON u.id = s.utilisateur_id WHERE s.supprime_le IS NULL ORDER BY s.traite, s.id DESC LIMIT 100')->fetchAll(),
     ]);
 }
 
-/** Ce que l'autre parent a changé depuis que celui-ci a dit « J'ai vu » */
+/** Ce que l'autre parent a changé (ou que l'appli a ajouté : parent = null) depuis que celui-ci a dit « J'ai vu » */
 function nouveautes(): array
 {
     $u = current_user();
-    return q('SELECT j.id, j.texte, a.parent FROM journal j JOIN utilisateurs a ON a.id = j.utilisateur_id
-              WHERE j.utilisateur_id <> ? AND j.id > (SELECT journal_vu FROM utilisateurs WHERE id = ?) ORDER BY j.id DESC LIMIT 20', [$u['id'], $u['id']])->fetchAll();
+    return q('SELECT j.id, j.texte, a.parent FROM journal j LEFT JOIN utilisateurs a ON a.id = j.utilisateur_id
+              WHERE NOT (j.utilisateur_id <=> ?) AND j.id > (SELECT journal_vu FROM utilisateurs WHERE id = ?) ORDER BY j.id DESC LIMIT 20', [$u['id'], $u['id']])->fetchAll();
 }
 
 /** Appelée par le téléphone quand une alerte le réveille */
 function r_nouveautes(): void
 {
-    out(['nouveautes' => nouveautes()]);
+    $u = current_user();
+    out(['nouveautes' => nouveautes(), 'rappel' => rappel_en_cours((int)$u['id'], $u['parent'])]);
 }
 
 function r_vu(): void
@@ -437,6 +443,13 @@ function r_alertes_activer(): void
 function r_alertes_couper(): void
 {
     q('DELETE FROM abonnements WHERE empreinte = ? AND utilisateur_id = ?', [hash('sha256', adresse_du_corps()), current_user()['id']]);
+    out(['ok' => true]);
+}
+
+/** Rappel du début de mois : chacun règle le sien, pour tous ses appareils */
+function r_rappel(): void
+{
+    q('UPDATE utilisateurs SET rappel = ? WHERE id = ?', [(body()['actif'] ?? null) === true ? 1 : 0, current_user()['id']]);
     out(['ok' => true]);
 }
 
@@ -483,22 +496,18 @@ function r_signalement_restaurer(array $m): void
 
 const TYPES = ['depense', 'recette'];
 const PARTAGES = ['moitie', 'total', 'aucun'];
-const FREQUENCES = [1 => 'chaque mois', 2 => 'tous les 2 mois', 3 => 'chaque trimestre', 6 => 'chaque semestre', 12 => 'chaque année'];
+/** Pictos : mêmes noms que public/js/pictos.js */
+const CATEGORIES = ['ticket', 'ciseaux', 'telephone', 'goutte', 'maison', 'cadeau', 'ecole', 'repas', 'sport', 'loisir', 'sante', 'vetement', 'transport', 'argent', 'virement'];
 
 function frequence(mixed $v): int
 {
     return is_int($v) && isset(FREQUENCES[$v]) ? $v : fail('Fréquence invalide.');
 }
 
-function plus_mois(string $mois, int $n): string
+/** Picto choisi à la main, ou null pour laisser l'appli deviner */
+function categorie(): ?string
 {
-    return date('Y-m', strtotime("$mois-01 +$n month"));
-}
-
-/** « 350,00 € reçus par Maman » */
-function somme(array $d): string
-{
-    return euros((int)$d['montant']) . ($d['type'] === 'recette' ? ' reçus par ' : ' payés par ') . ucfirst($d['payeur']);
+    return isset(body()['categorie']) ? parmi('categorie', CATEGORIES) : null;
 }
 
 function lire_depense(): array
@@ -512,6 +521,7 @@ function lire_depense(): array
         'partage' => $partage,
         'date' => jour('date'),
         'note' => texte_long('note', 1000),
+        'categorie' => categorie(),
     ];
 }
 
@@ -536,23 +546,29 @@ function r_depense_creer(): void
                 fail('Ce mois est déjà noté, ou ce frais régulier a changé. Vérifie la liste.', 409);
             }
             // le frais régulier passe à la fois suivante et retient le dernier montant
-            q('UPDATE modeles SET prochain = ?, montant = ? WHERE id = ?', [plus_mois($mod['prochain'], (int)$mod['tous_les']), $d['montant'], $modele]);
+            q('UPDATE modeles SET prochain = ?, montant = ?, categorie = ? WHERE id = ?', [plus_mois($mod['prochain'], (int)$mod['tous_les']), $d['montant'], $d['categorie'], $modele]);
         }
         // part déjà virée : la ligne va tout de suite dans « Déjà réglé », sans passer par le solde
         $regle = null;
         $part = part($d);
         if (($b['deja_vire'] ?? false) === true && $part > 0) {
-            q('INSERT INTO reglements (cle, de, montant, date, cree_par) VALUES (?, ?, ?, ?, ?)', [$cle, autre(revient_a($d)), $part, $d['date'] ?? date('Y-m-d'), current_user()['id']]);
+            $de = autre(revient_a($d));
+            q('INSERT INTO reglements (cle, de, montant, date, cree_par, recu_le) VALUES (?, ?, ?, ?, ?, ?)', [$cle, $de, $part, $d['date'] ?? date('Y-m-d'), current_user()['id'], recu_d_office($de)]);
             $regle = (int)db()->lastInsertId();
         }
-        q('INSERT INTO depenses (cle, type, objet, montant, payeur, partage, date, note, reglement_id, cree_par) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        q('INSERT INTO depenses (cle, type, objet, montant, payeur, partage, date, note, categorie, reglement_id, cree_par) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [$cle, ...array_values($d), $regle, current_user()['id']]);
         $id = (int)db()->lastInsertId();
         noter("a ajouté « {$d['objet']} », " . somme($d) . ($regle ? ', part déjà virée' : ''));
         if ($modele === null && $tousLes) {
-            q('INSERT INTO modeles (type, objet, montant, payeur, partage, tous_les, prochain) VALUES (?, ?, ?, ?, ?, ?, ?)',
-                [$d['type'], mb_substr($d['objet'], 0, 60), $d['montant'], $d['payeur'], $d['partage'], $tousLes, plus_mois(substr($d['date'] ?? date('Y-m-d'), 0, 7), $tousLes)]);
-            noter("a créé le frais régulier « {$d['objet']} », " . FREQUENCES[$tousLes]);
+            $auto = ($b['auto'] ?? false) === true && $d['montant'] > 0;
+            // « Cantine janvier » donne le frais régulier « Cantine » : le mois sera ajouté à chaque fois
+            $nom = mb_substr(preg_replace('/\s+(' . implode('|', MOIS) . '|20\d\d)$/iu', '', $d['objet']), 0, 60);
+            // une date ancienne ne fait pas remonter le temps : la prochaine fois est au plus tôt ce mois-ci
+            for ($prochain = plus_mois(substr($d['date'] ?? date('Y-m-d'), 0, 7), $tousLes); $auto && $prochain < date('Y-m'); $prochain = plus_mois($prochain, $tousLes));
+            q('INSERT INTO modeles (type, objet, montant, payeur, partage, tous_les, prochain, auto, categorie) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [$d['type'], $nom, $d['montant'], $d['payeur'], $d['partage'], $tousLes, $prochain, (int)$auto, $d['categorie']]);
+            noter("a créé le frais régulier « $nom », " . FREQUENCES[$tousLes] . ($auto ? ', ajouté tout seul' : ''));
         }
         return $id;
     });
@@ -576,13 +592,16 @@ function r_depense_modifier(array $m): void
         if ($avant['type'] === 'versement' || (int)$avant['version'] !== $version) {
             fail(DEJA_REGLEE, 409);
         }
+        if (!array_key_exists('categorie', body())) {
+            $d['categorie'] = $avant['categorie']; // téléphone encore en version 1.2
+        }
         $quoi = differences($avant, $d);
-        if ($quoi === '') {
+        if ($quoi === '' && $d['categorie'] === $avant['categorie']) {
             return;
         }
-        q('UPDATE depenses SET type = ?, objet = ?, montant = ?, payeur = ?, partage = ?, date = ?, note = ?, modifie_par = ?, version = version + 1 WHERE id = ?',
+        q('UPDATE depenses SET type = ?, objet = ?, montant = ?, payeur = ?, partage = ?, date = ?, note = ?, categorie = ?, modifie_par = ?, version = version + 1 WHERE id = ?',
             [...array_values($d), current_user()['id'], $avant['id']]);
-        noter("a modifié « {$avant['objet']} » : $quoi");
+        noter($quoi === '' ? "a changé le picto de « {$avant['objet']} »" : "a modifié « {$avant['objet']} » : $quoi", $quoi !== '');
     });
     out(['ok' => true]);
 }
@@ -622,7 +641,95 @@ function r_depense_restaurer(array $m): void
     out(['ok' => true]);
 }
 
+// ======================= « Pas d'accord » : la discussion reste sur la ligne =======================
+
+function message_ajouter(int $depense, string $texte): void
+{
+    if ((int)q('SELECT COUNT(*) FROM messages WHERE depense_id = ?', [$depense])->fetchColumn() >= 50) {
+        fail('Cette discussion est trop longue pour l’appli. Parlez-vous de vive voix.', 409);
+    }
+    q('INSERT INTO messages (depense_id, utilisateur_id, texte) VALUES (?, ?, ?)', [$depense, current_user()['id'], $texte]);
+}
+
+function r_desaccord(array $m): void
+{
+    $texte = texte_long('texte', 500, true);
+    transaction(function () use ($m, $texte) {
+        $l = ligne_ouverte((int)$m[1]);
+        if ($l['type'] === 'versement' || $l['desaccord_de'] !== null) {
+            fail(DEJA_REGLEE, 409);
+        }
+        q('UPDATE depenses SET desaccord_de = ? WHERE id = ?', [current_user()['parent'], $l['id']]);
+        message_ajouter((int)$l['id'], $texte);
+        noter("n’est pas d’accord avec « {$l['objet']} » : « " . extrait($texte) . ' »');
+    });
+    out(['ok' => true], 201);
+}
+
+function r_repondre(array $m): void
+{
+    $texte = texte_long('texte', 500, true);
+    transaction(function () use ($m, $texte) {
+        $l = ligne_ouverte((int)$m[1]);
+        if ($l['desaccord_de'] === null) {
+            fail('Cette discussion est terminée. Vérifie la ligne.', 409);
+        }
+        message_ajouter((int)$l['id'], $texte);
+        noter("a répondu à propos de « {$l['objet']} » : « " . extrait($texte) . ' »');
+    });
+    out(['ok' => true], 201);
+}
+
+/** Seul le parent qui n'était pas d'accord peut dire qu'il l'est. */
+function r_accord(array $m): void
+{
+    transaction(function () use ($m) {
+        $l = ligne_ouverte((int)$m[1]);
+        if ($l['desaccord_de'] !== null && $l['desaccord_de'] !== current_user()['parent']) {
+            fail('C’est à ' . ucfirst($l['desaccord_de']) . ' de dire si c’est bon.', 403);
+        }
+        if ($l['desaccord_de'] !== null) {
+            q('UPDATE depenses SET desaccord_de = NULL WHERE id = ?', [$l['id']]);
+            noter("est d’accord avec « {$l['objet']} »");
+        }
+    });
+    out(['ok' => true]);
+}
+
 // ======================= Remboursements =======================
+
+/** Celui qui touche l'argent le note lui-même : il l'a donc reçu. Sinon, à lui de confirmer. */
+function recu_d_office(string $de): ?string
+{
+    return current_user()['parent'] === $de ? null : gmdate('Y-m-d H:i:s');
+}
+
+/** « Bien reçu » : seulement par le parent à qui l'argent était destiné */
+function confirmer_recu(string $table, string $de, int $id): void
+{
+    transaction(function () use ($table, $de, $id) {
+        $r = q("SELECT $de AS de, montant, recu_le FROM $table WHERE id = ?" . ($table === 'depenses' ? ' AND type = "versement" AND supprime_le IS NULL' : '') . ' FOR UPDATE', [$id])->fetch()
+            ?: fail('Ce remboursement a été annulé. Vérifie la liste.', 409);
+        if ($r['de'] === current_user()['parent']) {
+            fail('C’est à l’autre parent de confirmer.', 403);
+        }
+        if ($r['recu_le'] === null) {
+            q("UPDATE $table SET recu_le = NOW() WHERE id = ?", [$id]);
+            noter('a bien reçu ' . euros((int)$r['montant']) . ' de ' . ucfirst($r['de']));
+        }
+    });
+    out(['ok' => true]);
+}
+
+function r_reglement_recu(array $m): void
+{
+    confirmer_recu('reglements', 'de', (int)$m[1]);
+}
+
+function r_versement_recu(array $m): void
+{
+    confirmer_recu('depenses', 'payeur', (int)$m[1]);
+}
 
 const MOYENS = ['Virement', 'Wero', 'Espèces', 'Autre'];
 
@@ -645,19 +752,21 @@ function r_regler(): void
             fail('Les comptes viennent de changer. Vérifie le nouveau solde avant de recommencer.', 409);
         }
         if ($c === $s['montant']) {
-            q('INSERT INTO reglements (cle, de, montant, date, moyen, cree_par) VALUES (?, ?, ?, ?, ?, ?)', [$cle, $s['de'], $c, $date, $moyen, current_user()['id']]);
+            q('INSERT INTO reglements (cle, de, montant, date, moyen, cree_par, recu_le) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                [$cle, $s['de'], $c, $date, $moyen, current_user()['id'], $c ? recu_d_office($s['de']) : gmdate('Y-m-d H:i:s')]);
             $rid = (int)db()->lastInsertId();
             $ids = array_column($lignes, 'id');
-            q('UPDATE depenses SET reglement_id = ? WHERE id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')', [$rid, ...$ids]);
-            noter('a noté le remboursement de ' . euros($c) . ' par ' . ucfirst($s['de']) . ', tout est réglé');
+            // régler, c'est être d'accord : les discussions s'arrêtent là
+            q('UPDATE depenses SET desaccord_de = NULL, reglement_id = ? WHERE id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')', [$rid, ...$ids]);
+            noter(!$c ? 'a remis les comptes à zéro' : ($s['de'] === current_user()['parent'] ? 'a remboursé ' . euros($c) : 'a noté le remboursement de ' . euros($c) . ' par ' . ucfirst($s['de'])) . ', tout est réglé');
             return ['ok' => true, 'solde' => true];
         }
         if ($c === 0) {
             fail('Montant invalide.');
         }
-        q('INSERT INTO depenses (cle, type, objet, montant, payeur, partage, date, note, cree_par) VALUES (?, "versement", "Versement", ?, ?, "total", ?, ?, ?)',
-            [$cle, $c, $s['de'], $date, $moyen, current_user()['id']]);
-        noter('a noté un versement de ' . euros($c) . ' par ' . ucfirst($s['de']));
+        q('INSERT INTO depenses (cle, type, objet, montant, payeur, partage, date, note, cree_par, recu_le) VALUES (?, "versement", "Versement", ?, ?, "total", ?, ?, ?, ?)',
+            [$cle, $c, $s['de'], $date, $moyen, current_user()['id'], recu_d_office($s['de'])]);
+        noter($s['de'] === current_user()['parent'] ? 'a versé ' . euros($c) : 'a noté un versement de ' . euros($c) . ' par ' . ucfirst($s['de']));
         return ['ok' => true, 'solde' => false];
     });
     out($r, 201);
@@ -696,14 +805,25 @@ function lire_modele(): array
         'partage' => parmi('partage', PARTAGES),
         'tous_les' => frequence($b['tous_les'] ?? 1),
         'prochain' => $prochain,
+        'auto' => ($b['auto'] ?? false) === true || ($b['auto'] ?? 0) === 1 ? 1 : 0,
+        'categorie' => categorie(),
     ];
+}
+
+/** Sans montant, une ligne ajoutée toute seule ne voudrait rien dire. */
+function verifier_auto(array $m): void
+{
+    if ($m['auto'] && !$m['montant']) {
+        fail('Indique un montant pour que ce frais s’ajoute tout seul.');
+    }
 }
 
 function r_modele_creer(): void
 {
     $m = lire_modele();
+    verifier_auto($m);
     $id = transaction(function () use ($m) {
-        q('INSERT INTO modeles (type, objet, montant, payeur, partage, tous_les, prochain) VALUES (?, ?, ?, ?, ?, ?, ?)', array_values($m));
+        q('INSERT INTO modeles (type, objet, montant, payeur, partage, tous_les, prochain, auto, categorie) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', array_values($m));
         $id = (int)db()->lastInsertId();
         noter("a remis le frais régulier « {$m['objet']} », " . FREQUENCES[$m['tous_les']]);
         return $id;
@@ -716,9 +836,15 @@ function r_modele_modifier(array $p): void
     $m = lire_modele();
     transaction(function () use ($p, $m) {
         $avant = q('SELECT * FROM modeles WHERE id = ? FOR UPDATE', [(int)$p[1]])->fetch() ?: fail('Ce frais régulier a été retiré.', 409);
+        foreach (['auto', 'categorie'] as $k) {
+            if (!array_key_exists($k, body())) {
+                $m[$k] = $avant[$k]; // absent : inchangé
+            }
+        }
+        verifier_auto($m);
         $quoi = differences($avant, $m);
         if ($quoi !== '') {
-            q('UPDATE modeles SET type = ?, objet = ?, montant = ?, payeur = ?, partage = ?, tous_les = ?, prochain = ? WHERE id = ?', [...array_values($m), $avant['id']]);
+            q('UPDATE modeles SET type = ?, objet = ?, montant = ?, payeur = ?, partage = ?, tous_les = ?, prochain = ?, auto = ?, categorie = ? WHERE id = ?', [...array_values($m), $avant['id']]);
             noter("a modifié le frais régulier « {$avant['objet']} » : $quoi");
         }
     });
@@ -781,7 +907,12 @@ $routes = [
     ['PUT', 'depenses/(\d{1,9})/note', 'r_depense_note', 'parent'],
     ['DELETE', 'depenses/(\d{1,9})', 'r_depense_supprimer', 'parent'],
     ['POST', 'depenses/(\d{1,9})/restaurer', 'r_depense_restaurer', 'parent'],
+    ['POST', 'depenses/(\d{1,9})/recu', 'r_versement_recu', 'parent'],
+    ['POST', 'depenses/(\d{1,9})/desaccord', 'r_desaccord', 'parent'],
+    ['DELETE', 'depenses/(\d{1,9})/desaccord', 'r_accord', 'parent'],
+    ['POST', 'depenses/(\d{1,9})/messages', 'r_repondre', 'parent'],
     ['POST', 'reglements', 'r_regler', 'parent'],
+    ['POST', 'reglements/(\d{1,9})/recu', 'r_reglement_recu', 'parent'],
     ['DELETE', 'reglements/(\d{1,9})', 'r_reglement_annuler', 'parent'],
     ['POST', 'modeles', 'r_modele_creer', 'parent'],
     ['PUT', 'modeles/(\d{1,9})', 'r_modele_modifier', 'parent'],
@@ -792,6 +923,7 @@ $routes = [
     ['GET', 'alertes', 'r_alertes_cle', 'parent'],
     ['POST', 'alertes', 'r_alertes_activer', 'parent'],
     ['DELETE', 'alertes', 'r_alertes_couper', 'parent'],
+    ['PUT', 'rappel', 'r_rappel', 'parent'],
     ['POST', 'signalements', 'r_signaler', 'parent'],
     ['PUT', 'signalements/(\d{1,9})', 'r_signalement_traiter', 'parent'],
     ['DELETE', 'signalements/(\d{1,9})', 'r_signalement_supprimer', 'parent'],

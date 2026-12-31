@@ -1,6 +1,7 @@
 // Connexion, mot de passe oublié, lien d'accès (invitation ou réinitialisation), fenêtre « Mon compte ».
 import { api, setCsrf } from './api.js';
 import { couper } from './alertes.js';
+import { pic } from './pictos.js';
 import { $, NOM, champMdp, erreurDans, esc, surEnvoi, toast } from './ui.js';
 
 const porte = () => $('porte');
@@ -12,7 +13,7 @@ function ecran(html) {
 }
 
 export function connexion(apres, identifiant = '') {
-  ecran(`<span class="marque" aria-hidden="true"><i></i></span><h1>Suivi des dépenses partagées</h1>
+  ecran(`<span class="marque" aria-hidden="true"></span><h1>Suivi des dépenses partagées</h1>
     <form><div><label for="identifiant">Identifiant</label><input id="identifiant" autocomplete="username" autocapitalize="none" required value="${esc(identifiant)}"></div>
     ${champMdp('mdp', 'Mot de passe', 'current-password')}
     <p class="erreur" role="alert" hidden></p>
@@ -68,7 +69,7 @@ export async function ouvrirLien(jeton, apres) {
 
 export function fenetreCompte(S, quitter) {
   const u = S.utilisateur, d = $('dlg-compte');
-  $('compte').innerHTML = `<h2 id="t-compte">${esc(NOM[u.parent])}</h2><p>Tu te connectes avec l’identifiant « ${esc(u.identifiant)} ».</p>
+  $('compte').innerHTML = `<div class="tete"><h2 id="t-compte">${esc(NOM[u.parent])}</h2><button type="button" class="icone" data-fermer aria-label="Fermer">${pic('croix')}</button></div><p>Tu te connectes avec l’identifiant « ${esc(u.identifiant)} ».</p>
     <section><h3>E-mail de secours</h3><p class="gris">${u.email ? `Actuel : ${esc(u.email)}` : 'Aucun. Sans lui, un mot de passe oublié ne peut pas être récupéré.'}</p>
       <form id="f-email"><div><label for="c-email">Adresse e-mail</label><input id="c-email" type="email" autocomplete="email" value="${esc(u.email)}"></div>
       ${champMdp('c-mdp1', 'Mot de passe actuel', 'current-password')}<p class="erreur" role="alert" hidden></p><div><button type="submit">Enregistrer l’e-mail</button></div></form></section>
@@ -77,7 +78,7 @@ export function fenetreCompte(S, quitter) {
       <p class="erreur" role="alert" hidden></p><div><button type="submit">Changer</button></div></form></section>
     <section><h3>Installer sur le téléphone</h3><p>Android, dans Chrome : menu ⋮, puis « Installer l’application ». iPhone, dans Safari : bouton Partager, puis « Sur l’écran d’accueil ».</p></section>
     <section><h3>Garder une copie</h3><p>Toutes les lignes dans un fichier pour Excel ou Google Sheets.</p><a class="bouton" href="/api/export" download>Télécharger le tableau</a></section>
-    <div class="pied"><button type="button" class="plein" data-fermer>Fermer</button><button type="button" id="b-quitter">Se déconnecter</button></div><p class="gris">Version ${esc(S.version)}</p>`;
+    <div class="pied"><button type="button" id="b-quitter">Se déconnecter</button></div><p class="gris">Version ${esc(S.version)}</p>`;
   surEnvoi($('f-email'), async () => {
     const email = $('c-email').value.trim();
     await api('PUT', 'mon-email', { email, mot_de_passe: $('c-mdp1').value });

@@ -24,30 +24,44 @@ Lire en entier avant de modifier quoi que ce soit. Projet construit sur le modè
 app/bootstrap.php   config, PDO, migrations automatiques, session (30 jours), CSRF
 app/calcul.php      part(), bilan()
 app/alertes.php     alertes sur le téléphone (Web Push sans bibliothèque), envoyées après la réponse
+app/regulier.php    frais automatiques et rappel du mois
+tools/quotidien.php tâche Cron, une fois par jour
 app/acces.php       liens à usage unique (invitation, mot de passe oublié)
 migrations/         structure et reprise du tableau ; appliquées une seule fois, dans l'ordre
 public/api.php      API JSON ; table $routes en bas du fichier
 public/install.php  premier compte ; demande code_installation, se bloque dès qu'un compte existe
-public/js/main.js   écran principal ; compte.js : connexion, liens, Mon compte ; alertes.js ; signaler.js ; ui.js, api.js, calcul.js
+public/js/main.js   écran principal ; compte.js : connexion, liens, Mon compte ; alertes.js ; signaler.js ; pictos.js ; ui.js, api.js, calcul.js
 public/sw.php       service worker (version reprise de APP_VERSION), affiche les alertes
 ```
 
-## Graphisme (depuis 1.1.0)
+## Graphisme (depuis 1.3.0)
 
-Frédéric est graphiste et refuse tout ce qui sent l'IA. La première version (aplat jaune, balançoire illustrée, coins ronds) a été rejetée. Parti pris actuel, à garder :
-- **Compte en T** : la position dit à qui la part revient. Trait épais, totaux soulignés d'un double trait, comme dans un livre de comptes.
-- **Deux encres** : rouge `--rouge` = Papa, bleu `--bleu` = Maman, `--surimpression` là où elles se recouvrent. Aucune autre couleur, et jamais de couleur pour décorer.
+Frédéric est graphiste et refuse tout ce qui sent l'IA. Historique : aplat jaune et balançoire illustrée (1.0) rejetés, compte en T noir et blanc à deux encres (1.1) jugé trop peu structuré. Il a choisi le parti pris actuel sur maquettes le 31/12/2026 (« A prune est super ») :
+- **Trois couleurs, un rôle chacune** : prune `--prune` = ce qui est entre les deux (solde, actions, menu), bleu doux `--bleu` = Papa, rose `--rose` = Maman. Le prune est le mélange des deux autres. `--pale` et `--doux` sont des prunes éclaircis. Pas d'autre teinte.
+- Les deux colonnes sont des aplats qui se touchent, titrées simplement « Papa » et « Maman ». La colonne dit à qui la part revient.
+- **Pictos** : dessinés pour l'appli dans `public/js/pictos.js` (24 x 24, pleins, angles droits). Un par type de dépense, deviné d'après le nom (`deviner()`), modifiable dans la fiche (`categorie`, `NULL` = deviné). Même liste que `CATEGORIES` dans `api.php` (un test le vérifie).
 - **Une police**, Archivo variable (`font-stretch` étroit pour les sommes et les titres), hébergée avec l'appli.
-- Angles droits, filets, blanc. Pas de carte, d'ombre, d'arrondi, d'icône décorative, d'illustration, de capitales, de points médians ni de flèches dans les textes.
+- Angles droits, filets fins. Pas de carte, d'ombre, d'arrondi, d'illustration, de capitales, de points médians ni de flèches dans les textes.
+- **L'appli parle à celui qui la regarde** : « Maman te doit », « Tu dois » (`quiDoit()`). Seul le récap partagé garde les noms.
+- Ajouter et Rembourser toujours en bas de l'écran. Les fenêtres se ferment par une croix en haut à droite, jamais par un bouton « Fermer » en bas.
+- Il a refusé (31/12/2026) : photo du ticket (« pas eu besoin depuis 4 ans »), bilan annuel, formulaire d'ajout raccourci. Ne pas les reproposer.
 
 ## Frais et aides réguliers
 
-- Table `modeles` : `tous_les` en mois (1, 2, 3, 6, 12) et `prochain` (AAAA-MM). Rien n'est créé tout seul : un parent touche « Noter », vérifie, enregistre ; `prochain` avance alors de `tous_les` mois. Le serveur refuse (409) un mois qui n'est pas celui attendu, pour éviter les doublons.
+- Table `modeles` : `tous_les` en mois (1, 2, 3, 6, 12) et `prochain` (AAAA-MM).
+- `auto = 0` : un parent touche « Noter », vérifie, enregistre ; `prochain` avance alors de `tous_les` mois. Le serveur refuse (409) un mois qui n'est pas celui attendu, pour éviter les doublons.
+- `auto = 1` : la ligne se crée toute seule quand le mois arrive (`ajouter_auto()` dans `app/regulier.php`), à l'ouverture de l'appli ou par la tâche quotidienne. `cree_par` et l'auteur du journal valent alors `NULL`.
 - `dernier` et `mensuel` dans l'API ne servent qu'aux téléphones encore en version 1.1 : à retirer dans une prochaine version.
 - Quand la forme des données de `GET /api/etat` change, changer le numéro de `COPIE` dans `main.js`.
 
+## Accords entre les parents (depuis 1.3.0)
+
+- **« Bien reçu »** : `recu_le` sur `reglements` et sur les lignes `versement`. Seul celui qui touche l'argent confirme (403 sinon) ; s'il l'a noté lui-même, c'est confirmé d'office. Ne change jamais le solde.
+- **« Pas d'accord »** : `depenses.desaccord_de` + table `messages`. Sur une ligne ouverte seulement. La ligne compte toujours dans le solde. Seul celui qui conteste peut clore ; un remboursement total clôt aussi. Proposé sur les lignes que l'autre a créées ou modifiées en dernier.
+
 ## Alertes
 
+- **Rappel du mois** : `tools/quotidien.php`, lancé par une tâche Cron quotidienne (voir README), entre le 1er et le 7, une fois par parent (`utilisateurs.rappel`, `rappel_le`). `/api/nouveautes` renvoie `rappel` pendant 24 h ; `sw.php` ne l'affiche qu'une fois par téléphone.
 - L'alerte envoyée est **vide** : `sw.php` va chercher le texte sur `/api/nouveautes` avec la session du parent. Rien ne passe par Google ou Apple, et un téléphone déconnecté n'affiche qu'un message général.
 - `noter()` déclenche l'alerte ; elle part après la réponse, et seulement si l'écriture a réussi. Une alerte ratée ne bloque jamais une dépense.
 - Clés du site créées une seule fois, en base (`reglages`, clé `push`). Les perdre oblige chacun à réactiver ses alertes.
@@ -55,7 +69,7 @@ Frédéric est graphiste et refuse tout ce qui sent l'IA. La première version (
 
 ## Travailler sur un signalement
 
-Frédéric utilise Menu → Signaler → « Copier les signalements » et colle le texte dans une conversation (il ne veut pas voir le nom de Claude dans l'appli). Traiter chaque point, augmenter la version, compléter le CHANGELOG, tester, pousser sur `main`, puis le dire simplement.
+Frédéric utilise Menu → Signaler → « Partager ou copier la liste » et colle le texte dans une conversation (il ne veut pas voir le nom de Claude dans l'appli). Traiter chaque point, augmenter la version, compléter le CHANGELOG, tester, pousser sur `main`, puis le dire simplement.
 
 ## Règles à respecter
 
@@ -69,12 +83,13 @@ Frédéric utilise Menu → Signaler → « Copier les signalements » et colle 
    Toute écriture passe par `noter()` dans la même transaction : rien ne change sans que l'autre le voie.
    L'appli doit rester introuvable et fermée : pas d'inscription, deux comptes au maximum (`parent` unique en base), `noindex` partout, `install.php` en 404 après l'installation.
 4. **Mise en ligne** : augmenter `APP_VERSION`, compléter `CHANGELOG.md`, ajouter tout nouveau fichier JS ou CSS à `FICHIERS` dans `public/sw.php`. Pousser sur `main` = mettre en ligne : tester avant.
-5. **Simplicité** : ni framework ni compilation. Interface en français, tutoiement, cibles de 44 px, une couleur par parent (`--papa`, `--maman`).
+5. **Simplicité** : ni framework ni compilation. Interface en français, tutoiement, cibles de 44 px, une couleur par parent (`--bleu`, `--rose`).
 6. Mot de passe perdu sans e-mail de secours : seul Frédéric peut dépanner, depuis phpMyAdmin (`UPDATE utilisateurs SET mot_de_passe = NULL WHERE parent = 'maman'`), puis « Créer le lien » dans l'appli.
 7. Hors ligne : dernière copie en lecture seule. Pas de file d'attente, pour ne jamais laisser croire qu'une dépense est partagée alors qu'elle ne l'est pas.
 
 ## Audit de sécurité (31/12/2026, avant mise en ligne)
 
 - Relecture complète par une seule session (celle qui a écrit le code), méthode « diff review » du skill `security-audit`. Aucun défaut critique, élevé ou moyen ; 5 mineurs, corrigés dans la 1.0.0 : limite d'essais par bloc IPv6 /64, essai enregistré avant comptage, lien de réinitialisation qu'un tiers pouvait annuler, mois des frais mensuels vérifié, journal affiché sur 200 lignes.
+- 1.3.0 : relecture des changements par la même session (nouvelles routes, écriture lors d'un GET `etat`, script hors de `public/`), rien à signaler.
 - Pas encore fait : relecture par des agents indépendants (environ 8), à lancer seulement si Frédéric le demande.
 - Limites connues et acceptées : 30 essais ratés bloquent la connexion d'un compte pendant 15 minutes (les appareils déjà connectés ne sont pas touchés) ; Frédéric administre le serveur et la base, donc il a techniquement accès à tout.

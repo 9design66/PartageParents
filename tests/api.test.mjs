@@ -32,7 +32,7 @@ assert.equal((await fetch(`${URL_}/install.php`)).status, 404); ok('après l’i
 
 // Sans connexion : rien
 const x = new Client();
-for (const [m, c] of [['GET', 'etat'], ['GET', 'export'], ['POST', 'depenses'], ['PUT', 'depenses/1'], ['DELETE', 'depenses/25'], ['POST', 'depenses/25/restaurer'], ['POST', 'reglements'], ['DELETE', 'reglements/1'], ['POST', 'modeles'], ['DELETE', 'modeles/1'], ['POST', 'invitation'], ['PUT', 'mon-email'], ['POST', 'mot-de-passe'], ['POST', 'logout'], ['PUT', 'depenses/25/note'], ['GET', 'nouveautes'], ['POST', 'vu'], ['GET', 'alertes'], ['POST', 'alertes'], ['DELETE', 'alertes'], ['POST', 'signalements'], ['PUT', 'signalements/1']])
+for (const [m, c] of [['GET', 'etat'], ['GET', 'export'], ['POST', 'depenses'], ['PUT', 'depenses/1'], ['DELETE', 'depenses/25'], ['POST', 'depenses/25/restaurer'], ['POST', 'reglements'], ['DELETE', 'reglements/1'], ['POST', 'modeles'], ['DELETE', 'modeles/1'], ['POST', 'invitation'], ['PUT', 'mon-email'], ['POST', 'mot-de-passe'], ['POST', 'logout'], ['PUT', 'depenses/25/note'], ['GET', 'nouveautes'], ['POST', 'vu'], ['GET', 'alertes'], ['POST', 'alertes'], ['DELETE', 'alertes'], ['POST', 'signalements'], ['PUT', 'signalements/1'], ['POST', 'depenses/25/recu'], ['POST', 'reglements/1/recu'], ['POST', 'depenses/25/desaccord'], ['DELETE', 'depenses/25/desaccord'], ['POST', 'depenses/25/messages'], ['PUT', 'rappel']])
   assert.equal((await x.req(m, c)).s, 401, `${m} ${c}`);
 ok('toutes les routes privées refusent un inconnu');
 assert.equal((await x.req('GET', 'me')).d.utilisateur, null);
@@ -204,6 +204,96 @@ assert.equal((await papa.req('DELETE', 'reglements/1')).s, 409); ok('annulation 
   l = (await lire()).find((x_) => x_.objet === 'Vieux'); assert.deepEqual([l.prochain, l.dernier, l.tous_les], ['2027-01', '2026-12', 1]); await papa.req('DELETE', `modeles/${l.id}`); ok('ancienne version de l’appli encore comprise');
 }
 
+// « Pas d'accord » : la discussion reste sur la ligne, et seul celui qui conteste peut la clore
+{
+  const lire = async () => (await papa.req('GET', 'etat')).d, solde0 = sommes(await lire());
+  const did = (await papa.req('POST', 'depenses', dep({ objet: 'Contestée', montant: 4000 }))).d.id, ligne = async () => (await lire()).depenses.find((l) => l.id === did);
+  assert.equal((await papa.req('POST', `depenses/${did}/messages`, { texte: 'a' })).s, 409);
+  for (const texte of ['', ' ', ['a'], 'x'.repeat(501)]) assert.equal((await m2.req('POST', `depenses/${did}/desaccord`, { texte })).s, 400);
+  const course = await Promise.all([1, 2].map(() => m2.req('POST', `depenses/${did}/desaccord`, { texte: 'Trop cher\npour moi' })));
+  assert.deepEqual(course.map((r) => r.s).sort(), [201, 409]); assert.equal((await ligne()).desaccord_de, 'maman');
+  assert.equal(sommes(await lire()), solde0 + 2000); ok('désaccord : noté une seule fois, le solde ne bouge pas');
+  assert.equal((await papa.req('POST', `depenses/${did}/messages`, { texte: 'Pourquoi ?' })).s, 201);
+  assert.deepEqual((await lire()).messages.filter((x_) => x_.depense_id === did).map((x_) => [x_.parent, x_.texte]), [['maman', 'Trop cher\npour moi'], ['papa', 'Pourquoi ?']]);
+  assert.equal((await papa.req('DELETE', `depenses/${did}/desaccord`)).s, 403); assert.equal((await m2.req('DELETE', `depenses/${did}/desaccord`)).s, 200);
+  assert.equal((await ligne()).desaccord_de, null); assert.equal((await papa.req('POST', `depenses/${did}/messages`, { texte: 'a' })).s, 409); ok('désaccord : réponse, puis accord donné par celui qui contestait');
+  await m2.req('POST', `depenses/${did}/desaccord`, { texte: 'Encore' }); await papa.req('DELETE', `depenses/${did}`);
+  assert.ok(!(await lire()).messages.some((x_) => x_.depense_id === did)); assert.equal((await m2.req('POST', `depenses/${did}/messages`, { texte: 'a' })).s, 409);
+  assert.equal((await m2.req('POST', 'depenses/1/desaccord', { texte: 'a' })).s, 409); ok('pas de discussion sur une ligne supprimée ou déjà réglée');
+}
+
+// « Bien reçu » : seulement par celui qui touche l'argent
+{
+  let x_ = (await papa.req('GET', 'etat')).d; const s0 = sommes(x_); assert.ok(s0 > 500);
+  assert.ok(x_.reglements.every((r) => r.recu_le)); // tout ce qui existait avant est considéré comme reçu
+  const rg = (o) => ({ cle: randomUUID(), date: '2027-01-06', moyen: 'Wero', de: 'maman', ...o });
+  await m2.req('POST', 'reglements', rg({ montant: 500, solde_vu: s0, lignes_vues: ouv(x_) }));
+  x_ = (await papa.req('GET', 'etat')).d; let v_ = x_.depenses[0]; assert.deepEqual([v_.type, v_.recu], ['versement', 0]);
+  assert.equal((await m2.req('POST', `depenses/${v_.id}/recu`)).s, 403); assert.equal((await papa.req('POST', `depenses/${v_.id}/recu`)).s, 200);
+  assert.equal((await papa.req('POST', 'depenses/25/recu')).s, 409); // une dépense n'est pas un versement
+  x_ = (await papa.req('GET', 'etat')).d; assert.equal(x_.depenses[0].recu, 1); assert.equal(x_.journal.filter((j) => j.texte === 'a bien reçu 5,00 € de Maman').length, 1);
+  await papa.req('POST', `depenses/${v_.id}/recu`); assert.equal((await papa.req('GET', 'etat')).d.journal.filter((j) => j.texte.startsWith('a bien reçu')).length, 1); ok('versement confirmé par celui qui le reçoit, une seule fois');
+  await papa.req('POST', 'reglements', rg({ montant: 100, solde_vu: s0 - 500, lignes_vues: ouv(x_) }));
+  x_ = (await papa.req('GET', 'etat')).d; assert.equal(x_.depenses[0].recu, 1); ok('noté par celui qui reçoit : pas besoin de confirmer');
+  await m2.req('POST', 'reglements', rg({ montant: s0 - 600, solde_vu: s0 - 600, lignes_vues: ouv(x_) }));
+  x_ = (await papa.req('GET', 'etat')).d; const r_ = x_.reglements[0]; assert.equal(ouv(x_), 0); assert.equal(r_.recu_le, null);
+  assert.equal((await m2.req('POST', `reglements/${r_.id}/recu`)).s, 403); assert.equal((await papa.req('POST', `reglements/${r_.id}/recu`)).s, 200);
+  assert.ok((await m2.req('GET', 'etat')).d.reglements[0].recu_le); assert.equal((await papa.req('POST', 'reglements/9999/recu')).s, 409); ok('remboursement total confirmé');
+  assert.equal((await papa.req('DELETE', `reglements/${r_.id}`)).s, 200);
+}
+
+// Pictos : même liste dans l'appli et sur le serveur
+{
+  const { readFileSync } = await import('node:fs');
+  const P = await import('data:text/javascript,' + encodeURIComponent(readFileSync(new URL('../public/js/pictos.js', import.meta.url), 'utf8')));
+  assert.deepEqual([...readFileSync(new URL('../public/api.php', import.meta.url), 'utf8').match(/const CATEGORIES = \[(.+?)\]/)[1].matchAll(/'(\w+)'/g)].map((m_) => m_[1]).sort(), Object.keys(P.CATEGORIES).sort());
+  for (const [n_, c_] of [['Coiffeur 24/07', 'ciseaux'], ['Dû erreur wero', 'virement'], ['Du pain', 'ticket'], ['Téléphone Tiago', 'telephone'], ['Livre Français 5ème', 'ecole'], ['Cadeau foot', 'cadeau'], ['<b>', 'ticket']]) assert.equal(P.deviner(n_, 'depense'), c_, n_);
+  assert.equal((await papa.req('POST', 'depenses', dep({ categorie: 'pirate' }))).s, 400); assert.equal((await papa.req('POST', 'depenses', dep({ categorie: ['sport'] }))).s, 400);
+  const pid = (await papa.req('POST', 'depenses', dep({ categorie: 'sport', partage: 'aucun' }))).d.id, lg = async () => (await papa.req('GET', 'etat')).d.depenses.find((l) => l.id === pid);
+  const { cle, ...sans } = dep({ partage: 'aucun' });
+  await papa.req('PUT', `depenses/${pid}`, { ...sans, montant: 1200, version: 1 }); assert.equal((await lg()).categorie, 'sport');
+  await papa.req('PUT', `depenses/${pid}`, { ...sans, montant: 1200, categorie: 'sante', version: 2 }); assert.equal((await lg()).categorie, 'sante');
+  assert.equal((await papa.req('GET', 'etat')).d.journal[0].texte, 'a changé le picto de « Test »'); await papa.req('DELETE', `depenses/${pid}`); ok('pictos : devinés, choisis, et gardés par une ancienne version de l’appli');
+}
+
+// Frais automatiques, rappel du mois
+{
+  const { execFileSync } = await import('node:child_process');
+  const php = (code) => execFileSync('php', ['-r', ['bootstrap', 'calcul', 'alertes', 'regulier'].map((f) => `require '${new URL(`../app/${f}.php`, import.meta.url).pathname}';`).join('') + code]).toString();
+  const lire = async () => (await papa.req('GET', 'etat')).d, mois = php("echo date('Y-m');"), avant_ = php("echo plus_mois(date('Y-m'), -1);"), apres = php("echo plus_mois(date('Y-m'), 1);"), nom = php("echo MOIS[(int)date('n') - 1];");
+  let x_ = await lire(); const s0 = sommes(x_), n0 = x_.depenses.length, m_ = x_.modeles.find((x) => x.objet === 'Forfait Tiago');
+  assert.equal(m_.auto, 0);
+  assert.equal((await papa.req('PUT', `modeles/${m_.id}`, { ...m_, auto: true, montant: 0 })).s, 400);
+  assert.equal((await papa.req('PUT', `modeles/${m_.id}`, { ...m_, auto: true, prochain: apres })).s, 200);
+  assert.equal((await lire()).depenses.length, n0); ok('frais automatique : rien avant le mois prévu');
+  await papa.req('PUT', `modeles/${m_.id}`, { ...m_, auto: true, prochain: avant_ });
+  await Promise.all([papa, m2, papa, m2, papa, m2].map((c) => c.req('GET', 'etat')));
+  x_ = await lire(); assert.equal(x_.depenses.length, n0 + 2); assert.equal(sommes(x_), s0 - 1300);
+  assert.deepEqual([x_.depenses[0].objet, x_.depenses[0].date, x_.depenses[0].cree_par], [`Forfait Tiago ${nom}`, `${mois}-01`, null]);
+  assert.equal(x_.modeles.find((x) => x.id === m_.id).prochain, apres);
+  assert.ok(x_.nouveautes.some((n_) => n_.parent === null && n_.texte.includes('s’est ajouté tout seul'))); ok('frais automatique : ajouté une seule fois, même avec six ouvertures simultanées, mois manqué rattrapé');
+  const { auto, ...vieux } = x_.modeles.find((x) => x.id === m_.id); await papa.req('PUT', `modeles/${m_.id}`, { ...vieux, montant: 1400 });
+  assert.deepEqual((({ auto: a_, montant }) => [a_, montant])((await lire()).modeles.find((x) => x.id === m_.id)), [1, 1400]); await papa.req('PUT', `modeles/${m_.id}`, { ...m_, auto: false }); 
+  await papa.req('POST', 'depenses', dep({ objet: 'Cantine janvier', partage: 'aucun', tous_les: 1, auto: true, date: '2025-01-10' }));
+  const c_ = (await lire()).modeles.find((x) => x.objet === 'Cantine'); assert.equal(c_.auto, 1); assert.ok(c_.prochain >= mois); await papa.req('DELETE', `modeles/${c_.id}`); ok('créé en automatique : le mois est retiré du nom, et le passé n’est pas rattrapé');
+
+  // rappel
+  const { createServer } = await import('node:http'); const recus = [];
+  const srv = createServer((q_, r_) => { recus.push(q_.url); q_.resume(); r_.writeHead(201); r_.end(); }); await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const { execFile } = await import('node:child_process'), { promisify } = await import('node:util');
+  const phpA = async (code) => (await promisify(execFile)('php', ['-r', ['bootstrap', 'calcul', 'alertes', 'regulier'].map((f) => `require '${new URL(`../app/${f}.php`, import.meta.url).pathname}';`).join('') + code])).stdout;
+  assert.equal((await papa.req('GET', 'nouveautes')).d.rappel, null);
+  await papa.req('POST', 'alertes', { adresse: base + '/papa' }); await m2.req('POST', 'alertes', { adresse: base + '/maman' }); await m2.req('PUT', 'rappel', { actif: false });
+  assert.equal(await phpA('echo envoyer_rappels(8);'), '0'); assert.equal(await phpA('echo envoyer_rappels(1);'), '1'); assert.equal(await phpA('echo envoyer_rappels(2);'), '0');
+  assert.deepEqual(recus, ['/papa']);
+  const rp = (await papa.req('GET', 'nouveautes')).d.rappel; assert.match(rp.titre, /^(Maman te doit|Tu dois) .+ €( à Maman)?$/); assert.equal(rp.mois, mois);
+  assert.equal((await m2.req('GET', 'nouveautes')).d.rappel, null); await m2.req('PUT', 'rappel', { actif: true }); assert.equal(await phpA('echo envoyer_rappels(3);'), '1');
+  assert.match((await m2.req('GET', 'nouveautes')).d.rappel.titre, /^(Papa te doit|Tu dois) .+ €( à Papa)?$/); ok('rappel du mois : une fois par parent, coupé pour celui qui n’en veut pas');
+  await papa.req('DELETE', 'alertes', { adresse: base + '/papa' }); await m2.req('DELETE', 'alertes', { adresse: base + '/maman' }); srv.close();
+  assert.match(execFileSync('php', [new URL('../tools/quotidien.php', import.meta.url).pathname]).toString(), /0 frais ajouté\(s\), 0 rappel\(s\) envoyé\(s\)/); ok('tâche quotidienne : se lance sans erreur, et ne répète rien');
+}
+
 // Export
 await papa.req('POST', 'depenses', dep({ objet: '=1+1', partage: 'aucun', montant: 0 }));
 const csv = (await papa.req('GET', 'export')).d; assert.match(csv, /'=1\+1/); assert.match(csv, /Coiffeur décembre/); ok('export CSV, formules neutralisées');
@@ -247,16 +337,20 @@ assert.equal(sessions(), nb); ok('un visiteur ne crée pas de session sur le ser
 {
   const { runInNewContext } = await import('node:vm');
   const code = await (await fetch(URL_ + '/sw.php')).text();
+  const boite = new Map();
   const recevoir = async (reponse) => {
     const ecoute = {}, vues = [];
     const self = { addEventListener: (n_, f) => { ecoute[n_] = f; }, registration: { showNotification: async (t, o) => vues.push([t, o.body]) }, navigator: { setAppBadge: async () => {} }, skipWaiting() {}, clients: {} };
-    runInNewContext(code, { self, caches: {}, location: { origin: URL_ }, fetch: reponse, Request, URL });
+    runInNewContext(code, { self, caches: { open: async () => ({ match: async (k) => boite.get(k), put: async (k, v) => boite.set(k, v) }) }, Response, location: { origin: URL_ }, fetch: reponse, Request, URL });
     let fini; ecoute.push({ waitUntil: (p) => { fini = p; } }); await fini;
     return vues[0];
   };
   const json = (nouveautes) => async () => ({ ok: true, json: async () => ({ nouveautes }) });
   assert.deepEqual(await recevoir(json([{ parent: 'maman', texte: 'a ajouté « Coiffeur »' }])), ['Maman a ajouté « Coiffeur »', 'Suivi des dépenses partagées']);
   assert.deepEqual(await recevoir(json([{ parent: 'papa', texte: 'b' }, { parent: 'papa', texte: 'a' }, { parent: 'papa', texte: 'c' }])), ['Papa b', 'et 2 autres changements']);
+  assert.deepEqual(await recevoir(json([{ parent: null, texte: '« Forfait janvier » s’est ajouté tout seul' }])), ['« Forfait janvier » s’est ajouté tout seul', 'Suivi des dépenses partagées']);
+  const rappel = async () => ({ ok: true, json: async () => ({ nouveautes: [{ parent: 'papa', texte: 'b' }], rappel: { titre: 'Tu dois 5,00 € à Papa', texte: 'Rappel du mois', mois: '2027-01' } }) });
+  assert.deepEqual(await recevoir(rappel), ['Tu dois 5,00 € à Papa', 'Rappel du mois']); assert.deepEqual(await recevoir(rappel), ['Papa b', 'Suivi des dépenses partagées']);
   assert.match((await recevoir(async () => ({ ok: false })))[1], /du nouveau/);
   assert.match((await recevoir(async () => { throw new Error('réseau'); }))[1], /du nouveau/); ok('alerte affichée sur le téléphone, avec ou sans réseau');
 }

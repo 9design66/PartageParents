@@ -177,7 +177,7 @@ function current_user(): ?array
         return null;
     }
     if ($u === null) {
-        $u = q('SELECT id, identifiant, parent, email, mdp_change_le FROM utilisateurs WHERE id = ? AND mot_de_passe IS NOT NULL', [$_SESSION['uid']])->fetch() ?: null;
+        $u = q('SELECT id, identifiant, parent, email, rappel, mdp_change_le FROM utilisateurs WHERE id = ? AND mot_de_passe IS NOT NULL', [$_SESSION['uid']])->fetch() ?: null;
         // session ouverte avant un changement de mot de passe : à refaire
         if ($u && ($_SESSION['depuis'] ?? 0) < (int)$u['mdp_change_le']) {
             session_destroy();

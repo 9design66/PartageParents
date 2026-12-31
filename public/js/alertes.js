@@ -56,7 +56,7 @@ export function brancher() {
     e.target.disabled = false;
   };
 }
-export async function fenetreAlertes(nomAutre) {
+export async function fenetreAlertes(nomAutre, moi) {
   const p = possible(), a = p && await abonnement().catch(() => null), b = $('b-alertes');
   erreurDans($('dlg-alertes'), '');
   b.hidden = !p;
@@ -66,5 +66,10 @@ export async function fenetreAlertes(nomAutre) {
     : 'Ce navigateur ne permet pas les alertes. Essaie avec Chrome.')
     : a ? `Activées. Ce téléphone te prévient quand ${nomAutre} ajoute, change ou rembourse quelque chose.`
       : `Coupées. Une fois activées, ce téléphone te prévient quand ${nomAutre} ajoute, change ou rembourse quelque chose, même appli fermée.`;
+  $('z-rappel').hidden = !a;
+  $('rappel').checked = !!moi.rappel;
+  $('rappel').onchange = async (e) => {
+    try { await api('PUT', 'rappel', { actif: e.target.checked }); moi.rappel = +e.target.checked; } catch (err) { e.target.checked = !e.target.checked; erreurDans($('dlg-alertes'), err.message); }
+  };
   $('dlg-alertes').showModal();
 }

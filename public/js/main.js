@@ -1,12 +1,13 @@
 // Démarrage et écran principal.
 import { api, setCsrf, ErreurReseau } from './api.js';
 import { aujourdhui, autre, bilan, lireMontant, part, plusMois, revientA } from './calcul.js';
-import { $, NOM, cleUnique, enDate, enHeure, erreurDans, esc, eur, nomMois, saisie, surEnvoi, toast } from './ui.js';
+import { $, NOM, cleUnique, enDate, enHeure, erreurDans, esc, eur, nomMois, saisie, surEnvoi, toast, typo } from './ui.js';
+import { CATEGORIES, deviner, pic, picto } from './pictos.js';
 import { connexion, fenetreCompte, jetonDuLien, ouvrirLien } from './compte.js';
 import * as alertes from './alertes.js';
 import * as signaler from './signaler.js';
 
-const COPIE = 'tiagoparents-etat-2'; // changer le numéro quand la forme des données change
+const COPIE = 'tiagoparents-etat-3'; // changer le numéro quand la forme des données change
 const MODE = { moitie: 'moitié-moitié', total: 'à rembourser en entier', aucun: 'sans partage' };
 const FREQUENCES = { 1: 'chaque mois', 2: 'tous les 2 mois', 3: 'chaque trimestre', 6: 'chaque semestre', 12: 'chaque année' };
 let S = null;            // données du serveur
@@ -17,8 +18,8 @@ let edition = null, modele = null, cle = null;
 
 // ---------- Données ----------
 function garder() { try { localStorage.setItem(COPIE, JSON.stringify(S)); } catch { /* stockage indisponible */ } }
-function oublier() { S = null; try { localStorage.removeItem(COPIE); localStorage.removeItem('tiagoparents-etat'); } catch { /* */ } }
-function copie() { try { const c = JSON.parse(localStorage.getItem(COPIE)); return c?.depenses && c.nouveautes && c.signalements ? c : null; } catch { return null; } }
+function oublier() { S = null; try { localStorage.removeItem(COPIE); for (const v of ['', '-2']) localStorage.removeItem(`tiagoparents-etat${v}`); } catch { /* */ } }
+function copie() { try { const c = JSON.parse(localStorage.getItem(COPIE)); return c?.depenses && c.nouveautes && c.messages ? c : null; } catch { return null; } }
 
 async function charger() {
   try {
@@ -44,39 +45,66 @@ function sortir() {
 const moi = () => S.utilisateur.parent;
 
 // ---------- Affichage ----------
-const phraseSolde = () => (solde.montant ? `${NOM[solde.de]} doit ${eur(solde.montant)} à ${NOM[solde.a]}` : 'Tout est réglé');
+/** « Maman te doit 9,00 € », « Tu dois 9,00 € à Papa » : l'appli parle à celui qui la regarde */
+const quiDoit = (de, montant, futur = false) => (de === moi() ? `Tu ${futur ? 'devras' : 'dois'} ${eur(montant)} à ${NOM[autre(de)]}` : `${NOM[de]} te ${futur ? 'devra' : 'doit'} ${eur(montant)}`);
 /** « payés par Papa », « reçus par Maman » */
 const parQui = (r) => `${r.type === 'recette' ? 'reçus' : 'payés'} par ${NOM[r.payeur]}`;
 const note = (r) => (r.note ? `<span class="note">${esc(r.note)}</span>` : '');
+const messagesDe = (id) => S.messages.filter((m) => m.depense_id === id);
+/** Argent noté par l'un, que l'autre n'a pas encore confirmé */
+const attendu = (de) => (de === moi() ? `en attente du « Bien reçu » de ${NOM[autre(de)]}` : 'à confirmer en haut de l’écran');
 
-/** Une ligne du compte en T : elle est du côté du parent à qui la part revient */
+/** Une ligne à régler : elle est dans la colonne du parent à qui la part revient */
 function entree(r) {
-  const v = r.type === 'versement', c = part(r);
-  const detail = v ? `déjà versés par ${NOM[r.payeur]}${r.note ? ` (${r.note})` : ''}` : r.partage === 'moitie' ? `la moitié de ${eur(r.montant)} ${parQui(r)}`
-    : r.partage === 'total' ? `en entier, ${parQui(r)}` : `${eur(r.montant)} ${parQui(r)}, sans partage`;
-  return `<button type="button" class="entree" data-ligne="${+r.id}"><b>${v ? 'Versement' : esc(r.objet)}</b>
-    <strong>${eur(c)}</strong><span>${esc(detail)}</span>${r.date ? `<span>${esc(enDate(r.date))}</span>` : ''}${v ? '' : note(r)}</button>`;
+  const v = r.type === 'versement', recu = r.type === 'recette' ? ` ${parQui(r)}` : '';
+  const detail = v ? `versés par ${NOM[r.payeur]}${r.note ? ` (${r.note})` : ''}${r.recu ? ', bien reçus' : `, ${attendu(r.payeur)}`}` : r.partage === 'moitie' ? `la moitié de ${eur(r.montant)}${recu}`
+    : r.partage === 'total' ? `en entier${recu && `,${recu}`}` : `sans partage, sur ${eur(r.montant)}${recu}`;
+  return `<button type="button" class="entree" data-ligne="${+r.id}">${pic(picto(r))}<b>${v ? 'Versement' : esc(r.objet)}</b>
+    <strong>${eur(part(r))}</strong><span>${esc(detail)}</span>${r.date ? `<span>${esc(enDate(r.date))}</span>` : ''}${v ? '' : note(r)}</button>${litige(r)}`;
+}
+function litige(r) {
+  if (!r.desaccord_de) return '';
+  const m = messagesDe(r.id).at(-1);
+  return `<button type="button" class="litige" data-litige="${+r.id}"><b>${pic('bulle')}<span>${r.desaccord_de === moi() ? 'Tu n’es pas d’accord' : `${NOM[r.desaccord_de]} n’est pas d’accord`}</span></b>
+    ${m ? `<span>${m.parent === moi() ? 'Toi' : NOM[m.parent]} : ${esc(m.texte)}</span>` : ''}<u>${m && m.parent !== moi() ? 'Répondre' : 'Voir la discussion'}</u></button>`;
 }
 /** Une ligne déjà réglée */
 function passee(r) {
   const v = r.type === 'versement';
-  return `<button type="button" class="passee" data-note="${+r.id}"><b>${v ? 'Versement' : esc(r.objet)}</b><b>${eur(r.montant)}</b>
+  return `<button type="button" class="passee" data-note="${+r.id}">${pic(picto(r))}<b>${v ? 'Versement' : esc(r.objet)}</b><b>${eur(r.montant)}</b>
     <span>${v ? `de <i class="${r.payeur}">${NOM[r.payeur]}</i>` : `${r.type === 'recette' ? 'reçus' : 'payés'} par <i class="${r.payeur}">${NOM[r.payeur]}</i>, ${MODE[r.partage]}`}${r.date ? `, le ${esc(enDate(r.date))}` : ''}</span>${v ? '' : note(r)}</button>`;
 }
 
-function encres() {
-  const max = Math.max(solde.papa, solde.maman), l = (v) => (max ? 100 * v / max : 0);
-  $('b-papa').style.width = `${l(solde.papa)}%`;
-  $('b-maman').style.width = `${l(solde.maman)}%`;
-  $('b-deux').style.width = `${l(Math.min(solde.papa, solde.maman))}%`;
-  $('encres').hidden = !max;
-  // ce qui dépasse : la différence, écrite dedans si la place suffit
-  const reste = 100 - l(Math.min(solde.papa, solde.maman)), r = $('reste');
-  r.className = `de-${solde.a}`;
-  r.style.left = `${100 - reste}%`;
-  r.style.width = `${reste}%`;
-  r.textContent = reste >= 45 && solde.papa && solde.maman ? `reste ${eur(solde.montant)}` : '';
-  for (const p of ['papa', 'maman']) $(`e-${p}`).textContent = `${eur(solde[p])} reviennent à ${NOM[p]}`;
+/** Toucher le solde : ce que chacun doit à l'autre, puis la différence */
+function calcul() {
+  const { de, a, montant } = solde, l = (q, c, k = '') => `<dt${k}>${q}</dt><dd${k}>${c}</dd>`;
+  const doit = (p) => (p === moi() ? `Tu dois à ${NOM[autre(p)]}` : `${NOM[p]} te doit`);
+  $('calcul').innerHTML = l(doit(de), eur(solde[a])) + l(doit(a), `- ${eur(solde[de])}`) + l(montant ? 'Il reste' : 'Vous êtes quittes', eur(montant), ' class="fin"');
+}
+$('b-calcul').onclick = () => {
+  const ouvrir = $('calcul').hidden;
+  $('calcul').hidden = !ouvrir;
+  $('b-calcul').setAttribute('aria-expanded', ouvrir);
+  $('b-calcul').textContent = ouvrir ? 'Cacher le calcul' : 'Voir le calcul';
+};
+$('phrase').onclick = () => { if (!$('b-calcul').hidden) $('b-calcul').click(); };
+
+/** Remboursements et versements notés par l'autre parent, à confirmer par celui-ci */
+function aConfirmer() {
+  const l = [...S.reglements.filter((r) => !r.recu_le && r.montant && r.de !== moi()).map((r) => ({ ...r, voie: 'reglements' })),
+    ...S.depenses.filter((r) => r.type === 'versement' && !r.recu && r.payeur !== moi()).map((r) => ({ ...r, de: r.payeur, moyen: r.note, voie: 'depenses' }))];
+  $('a-confirmer').hidden = !l.length || horsLigne;
+  $('a-confirmer').innerHTML = l.map((r) => `<div class="recu"><p><b>${NOM[r.de]} t’a remboursé ${eur(r.montant)}</b><br>${esc([r.moyen && r.moyen !== 'Autre' ? r.moyen.toLowerCase() : '', r.date && `le ${enDate(r.date)}`].filter(Boolean).join(', '))}</p>
+    <button type="button" class="plein" data-recu="${r.voie}/${+r.id}">Bien reçu</button></div>`).join('');
+}
+
+/** À noter à la main, ou ajouté tout seul */
+function frais(m) {
+  const mois = nomMois(m.prochain), an = m.prochain.slice(0, 4), quand = an === aujourdhui().slice(0, 4) ? mois : `${mois} ${an}`;
+  return `<article class="mensuel"><span class="case c-${m.payeur}">${pic(picto(m))}</span><div><b>${esc(m.objet)}</b><p>${eur(m.montant)} ${FREQUENCES[m.tous_les]}<br>${m.type === 'recette' ? 'reçus' : 'payés'} par ${NOM[m.payeur]}</p>
+    ${m.auto ? `<p>s’ajoute tout seul le 1er ${quand}</p>` : proche(m) ? '' : `<p>prochaine fois : ${quand}</p>`}</div>
+    ${m.auto ? '<span></span>' : `<button type="button" data-noter="${+m.id}">Noter${proche(m) ? ` ${mois}` : ''}</button>`}
+    <button type="button" class="texte" data-regulier="${+m.id}" aria-label="Modifier le frais régulier ${esc(m.objet)}">Modifier ou arrêter</button></article>`;
 }
 
 function rendre() {
@@ -88,27 +116,28 @@ function rendre() {
   $('appli').hidden = false;
   document.body.classList.remove('page-seule');
   $('hors-ligne').hidden = !horsLigne;
-  $('phrase').textContent = phraseSolde();
-  encres();
+  $('phrase').textContent = solde.montant ? quiDoit(solde.de, solde.montant) : 'Tout est réglé';
+  calcul();
+  $('b-calcul').hidden = !solde.papa && !solde.maman;
+  if ($('b-calcul').hidden) $('calcul').hidden = true;
   $('actions').hidden = horsLigne;
   $('b-regle').hidden = !ouvertes.length;
   for (const p of ['papa', 'maman']) {
     const l = ouvertes.filter((r) => revientA(r) === p);
     $(`l-${p}`).innerHTML = l.map(entree).join('') || '<p class="vide">Rien en attente</p>';
-    $(`t-${p}`).innerHTML = `${NOM[autre(p)]} lui doit <b>${eur(solde[p])}</b>`;
+    $(`t-${p}`).innerHTML = `${p === moi() ? `${NOM[autre(p)]} te doit` : 'Tu lui dois'} <b>${eur(solde[p])}</b>`;
   }
-  $('aide-t').hidden = !ouvertes.length || horsLigne;
+  $('aide-t').hidden = horsLigne || !ouvertes.some((r) => r.type !== 'versement');
+  aConfirmer();
   $('nouveau').hidden = !S.nouveautes.length || horsLigne;
-  $('l-nouveau').innerHTML = S.nouveautes.map((n) => `<li><b class="${n.parent}">${NOM[n.parent]}</b> ${esc(n.texte)}</li>`).join('');
+  $('l-nouveau').innerHTML = S.nouveautes.map((n) => `<li>${n.parent ? `<b class="${n.parent}">${NOM[n.parent]}</b> ` : ''}${typo(n.texte)}</li>`).join('');
   (S.nouveautes.length ? navigator.setAppBadge?.(S.nouveautes.length) : navigator.clearAppBadge?.())?.catch(() => {});
   $('mensuel').hidden = !S.modeles.length || horsLigne;
-  $('modeles').innerHTML = S.modeles.map((m) => `<article class="mensuel"><div><b>${esc(m.objet)}</b><p>${eur(m.montant)} ${m.type === 'recette' ? 'reçus' : 'payés'} par <span class="${m.payeur}">${NOM[m.payeur]}</span>, ${FREQUENCES[m.tous_les]}</p>${proche(m) ? '' : `<p>prochaine fois : ${nomMois(m.prochain)} ${esc(m.prochain.slice(0, 4))}</p>`}</div>
-    <button type="button" data-noter="${+m.id}">Noter${proche(m) ? ` ${nomMois(m.prochain)}` : ''}</button>
-    <button type="button" class="texte" data-regulier="${+m.id}" aria-label="Modifier le frais régulier ${esc(m.objet)}">Modifier ou arrêter</button></article>`).join('');
+  $('modeles').innerHTML = S.modeles.map(frais).join('');
   $('inviter').hidden = S.autre_actif || horsLigne;
   $('t-inviter').textContent = `${NOM[autre(moi())]} n’a pas encore son accès`;
   histoire();
-  $('journal').innerHTML = S.journal.map((j) => `<p class="changement"><b class="${j.parent}">${NOM[j.parent]}</b> ${esc(j.texte)}<span>${esc(enHeure(j.le))}</span></p>`).join('')
+  $('journal').innerHTML = S.journal.map((j) => `<p class="changement">${j.parent ? `<b class="${j.parent}">${NOM[j.parent]}</b> ` : ''}${typo(j.texte)}<span>${esc(enHeure(j.le))}</span></p>`).join('')
     || '<p class="vide">Aucun changement pour le moment.</p>';
   if ($('dlg-regler').open) aideRegler();
 }
@@ -126,6 +155,7 @@ function histoire() {
     if (!vues.length) return '';
     const t = l.repris ? 'Soldé avant l’appli, repris du tableau' : l.montant ? `${NOM[l.de]} a remboursé ${eur(l.montant)} à ${NOM[autre(l.de)]}` : 'Comptes à zéro';
     return `<div class="lot"><h3>${t}</h3><p class="gris">${[l.date && `Le ${enDate(l.date)}`, l.moyen?.toLowerCase()].filter(Boolean).map(esc).join(', ')}</p>
+      ${!l.repris && l.montant ? `<p class="gris">${l.recu_le ? `Bien reçu par ${NOM[autre(l.de)]}` : esc(attendu(l.de).replace(/^./, (x) => x.toUpperCase()))}</p>` : ''}
       ${!l.repris && !q && !horsLigne ? `<button type="button" class="texte" data-annuler="${+l.id}">Annuler ce remboursement</button>` : ''}
       ${vues.map(passee).join('')}</div>`;
   }).join('') || (q ? '<p class="vide">Aucune dépense ne correspond.</p>' : '');
@@ -143,20 +173,42 @@ async function agir(f, ok, annuler) {
 const choix = (n) => document.querySelector(`input[name=${n}]:checked`)?.value;
 const cocher = (n, v) => { for (const e of document.querySelectorAll(`input[name=${n}]`)) e.checked = e.value === v; };
 
+/** Picto : deviné d'après le nom tant qu'il n'a pas été choisi (null) */
+let picChoisi = null;
+function dessinerPic() {
+  const c = picChoisi || deviner($('objet').value, choix('type-ligne'));
+  $('b-pic').innerHTML = pic(c);
+  $('b-pic').setAttribute('aria-label', `Picto : ${CATEGORIES[c]}. Changer`);
+  for (const b of $('choix-pic').children) b.setAttribute('aria-pressed', b.dataset.cat === c);
+}
+$('choix-pic').innerHTML = Object.entries(CATEGORIES).map(([c, n]) => `<button type="button" data-cat="${c}">${pic(c)}${n}</button>`).join('');
+const ouvrirPics = (oui) => { $('choix-pic').hidden = !oui; $('b-pic').setAttribute('aria-expanded', oui); };
+$('b-pic').onclick = () => ouvrirPics($('choix-pic').hidden);
+$('choix-pic').onclick = (e) => {
+  const c = e.target.closest('[data-cat]')?.dataset.cat;
+  if (!c) return;
+  picChoisi = c;
+  ouvrirPics(false);
+  dessinerPic();
+  $('b-pic').focus();
+};
+
 const PARTAGE_TOTAL = (type, p) => (!p ? 'Tout revient à l’autre parent' : type === 'recette' ? `Tout revient à ${NOM[autre(p)]}` : `${NOM[autre(p)]} rembourse tout`);
 function aideDepense() {
-  const type = choix('type-ligne'), recu = type === 'recette', p = choix('payeur'), s = choix('partage'), c = lireMontant($('montant').value);
+  const type = choix('type-ligne'), recu = type === 'recette', p = choix('payeur'), s = $('partage').value, c = lireMontant($('montant').value);
   $('l-payeur').textContent = recu ? 'Qui l’a reçu ?' : 'Qui a payé ?';
   $('l-objet').textContent = recu ? 'Ça vient d’où ?' : 'C’est pour quoi ?';
   $('objet').placeholder = recu ? 'Prime de rentrée, bourse, mutuelle' : 'Coiffeur, cadeau, cantine';
   $('l-total').textContent = PARTAGE_TOTAL(type, p);
+  dessinerPic();
+  $('z-auto').hidden = $('z-frequence').hidden || $('frequence').value === '0';
   const de = p && (recu ? p : autre(p)), vire = !edition && !!p && s !== 'aucun';
   $('z-vire').hidden = !vire;
   if (vire) $('l-vire').textContent = `${NOM[de]} a déjà viré sa part à ${NOM[autre(de)]}`;
   $('resultat').textContent = !p || (c === null && s !== 'aucun') ? ''
     : s === 'aucun' ? `Personne ne doit rien pour ${recu ? 'cet argent' : 'cette dépense'}.`
       : vire && $('deja-vire').checked ? `Le solde ne bouge pas : ${eur(part({ type, montant: c, partage: s }))} déjà virés par ${NOM[de]}. La ligne ira dans « Déjà réglé ».`
-        : `${NOM[de]} devra ${eur(part({ type, montant: c, partage: s }))} à ${NOM[autre(de)]}.`;
+        : `${quiDoit(de, part({ type, montant: c, partage: s }), true)}.`;
 }
 function ouvrirDepense(v, titre) {
   cle = cleUnique();
@@ -169,8 +221,13 @@ function ouvrirDepense(v, titre) {
   $('deja-vire').checked = false;
   cocher('type-ligne', v.type || 'depense');
   cocher('payeur', v.payeur);
-  cocher('partage', v.partage || 'moitie');
+  $('partage').value = v.partage || 'moitie';
+  picChoisi = CATEGORIES[v.categorie] ? v.categorie : null;
+  ouvrirPics(false);
+  $('auto').checked = true;
   $('b-suppr').hidden = !edition;
+  // contester ce que l'autre a écrit ; sa propre ligne se modifie, tout simplement
+  $('b-pas-accord').hidden = !edition || !!edition.desaccord_de || (edition.cree_par === moi() && edition.modifie_par !== autre(moi()));
   $('z-frequence').hidden = !!(edition || modele);
   $('auteur').hidden = !edition?.cree_par;
   $('auteur').textContent = edition?.cree_par ? `Ligne ajoutée par ${NOM[edition.cree_par]}` : '';
@@ -182,16 +239,16 @@ function nouvelle() { edition = modele = null; ouvrirDepense({ payeur: moi(), da
 
 $('f-depense').addEventListener('input', () => { erreurDans($('f-depense'), ''); aideDepense(); });
 surEnvoi($('f-depense'), async () => {
-  const type = choix('type-ligne'), payeur = choix('payeur'), partage = choix('partage'), objet = $('objet').value.trim(), brut = $('montant').value.trim();
+  const type = choix('type-ligne'), payeur = choix('payeur'), partage = $('partage').value, objet = $('objet').value.trim(), brut = $('montant').value.trim();
   const montant = !brut && partage === 'aucun' ? 0 : lireMontant(brut);
   if (!objet) throw new Error('Indique de quoi il s’agit.');
   if (montant === null || (!montant && partage !== 'aucun')) throw new Error('Entre un montant, par exemple 18 ou 18,50.');
   if (!payeur) throw new Error(type === 'recette' ? 'Choisis qui a reçu l’argent.' : 'Choisis qui a payé.');
   if (!$('date').validity.valid) throw new Error('La date n’est pas valable.');
-  const d = { type, objet, montant, payeur, partage, date: $('date').value || null, note: $('note').value };
+  const d = { type, objet, montant, payeur, partage, date: $('date').value || null, note: $('note').value, categorie: picChoisi };
   try {
     if (edition) await api('PUT', `depenses/${edition.id}`, { ...d, version: edition.version });
-    else await api('POST', 'depenses', { ...d, cle, deja_vire: !$('z-vire').hidden && $('deja-vire').checked, ...(modele ? { modele_id: modele.id, mois: modele.mois } : { tous_les: +$('frequence').value }) });
+    else await api('POST', 'depenses', { ...d, cle, deja_vire: !$('z-vire').hidden && $('deja-vire').checked, ...(modele ? { modele_id: modele.id, mois: modele.mois } : { tous_les: +$('frequence').value, auto: $('auto').checked }) });
   } catch (e) {
     if (e.status === 409) await charger(); // l'autre parent vient de changer cette ligne : la liste est remise à jour
     throw e;
@@ -209,6 +266,8 @@ let regulier = null;
 function aideModele() {
   $('l-m-payeur').textContent = regulier.type === 'recette' ? 'Qui le reçoit ?' : 'Qui paie ?';
   $('l-m-total').textContent = PARTAGE_TOTAL(regulier.type, choix('m-payeur'));
+  const m = $('m-prochain').value, passe = m <= aujourdhui().slice(0, 7);
+  $('l-m-auto').textContent = `L’ajouter tout seul, le 1er du mois${$('m-auto').checked ? (passe ? ` : ${nomMois(m)} s’ajoutera dès l’enregistrement` : ` : la première fois en ${nomMois(m)}`) : ''}`;
 }
 function ouvrirModele(m) {
   regulier = m;
@@ -220,7 +279,8 @@ function ouvrirModele(m) {
   $('m-objet').value = m.objet;
   $('m-montant').value = saisie(m.montant);
   cocher('m-payeur', m.payeur);
-  cocher('m-partage', m.partage);
+  $('m-partage').value = m.partage;
+  $('m-auto').checked = !!m.auto;
   erreurDans($('f-modele'), '');
   aideModele();
   $('dlg-modele').showModal();
@@ -230,14 +290,14 @@ surEnvoi($('f-modele'), async () => {
   const objet = $('m-objet').value.trim(), montant = lireMontant($('m-montant').value);
   if (!objet) throw new Error('Donne un nom à ce frais.');
   if (montant === null) throw new Error('Entre un montant, par exemple 32,38.');
-  await api('PUT', `modeles/${regulier.id}`, { type: regulier.type, objet, montant, payeur: choix('m-payeur'), partage: choix('m-partage'), tous_les: +$('m-frequence').value, prochain: $('m-prochain').value });
+  await api('PUT', `modeles/${regulier.id}`, { type: regulier.type, objet, montant, payeur: choix('m-payeur'), partage: $('m-partage').value, tous_les: +$('m-frequence').value, prochain: $('m-prochain').value, auto: $('m-auto').checked });
   $('dlg-modele').close();
   toast('Frais régulier modifié');
   await charger();
 });
 $('b-arreter').onclick = async () => {
   const { id, ...m } = regulier;
-  if (await agir(() => api('DELETE', `modeles/${id}`), 'Frais régulier arrêté', () => agir(() => api('POST', 'modeles', m), 'Frais régulier remis'))) $('dlg-modele').close();
+  if (await agir(() => api('DELETE', `modeles/${id}`), 'Frais régulier arrêté', () => agir(() => api('POST', 'modeles', { ...m, auto: !!m.auto }), 'Frais régulier remis'))) $('dlg-modele').close();
 };
 
 // ---------- Note seule : versements et lignes déjà réglées ----------
@@ -248,6 +308,7 @@ function ouvrirNote(r) {
   $('t-note').textContent = v ? `Versement de ${NOM[r.payeur]}` : r.objet;
   $('i-note').textContent = `${eur(r.montant)}${v ? '' : ` ${parQui(r)}, ${MODE[r.partage]}`}${r.date ? `, le ${enDate(r.date)}` : ''}`;
   $('note-seule').value = r.note || '';
+  fil('l-note-messages', messagesDe(r.id)); // la discussion reste lisible une fois la ligne réglée
   $('b-suppr-versement').hidden = !v || r.reglement_id !== null;
   erreurDans($('f-note'), '');
   $('dlg-note').showModal();
@@ -260,15 +321,52 @@ surEnvoi($('f-note'), async () => {
 });
 $('b-suppr-versement').onclick = async () => { if (await supprimer(notee.id)) $('dlg-note').close(); };
 
+// ---------- « Pas d'accord » : la discussion reste sur la ligne ----------
+let discutee = null;
+function fil(zone, l) {
+  $(zone).innerHTML = l.map((m) => `<div class="message"><b class="${m.parent}">${NOM[m.parent]}</b><p>${esc(m.texte)}</p><span>${esc(enHeure(m.le))}</span></div>`).join('');
+  $(zone).hidden = !l.length;
+}
+function ouvrirAccord(r) {
+  discutee = r;
+  const ouverte = !!r.desaccord_de, l = messagesDe(r.id);
+  $('t-accord').textContent = r.objet;
+  $('i-accord').textContent = `${eur(r.montant)} ${parQui(r)}, ${MODE[r.partage]}${r.date ? `, le ${enDate(r.date)}` : ''}`;
+  fil('l-messages', l);
+  $('l-message').textContent = ouverte ? 'Ta réponse' : 'Qu’est-ce qui ne va pas ?';
+  $('message').placeholder = ouverte ? '' : 'Je croyais qu’on partageait, le montant n’est pas le bon…';
+  $('message').value = '';
+  $('b-accord').hidden = r.desaccord_de !== moi();
+  $('b-corriger').hidden = !ouverte;
+  erreurDans($('f-accord'), '');
+  if (!$('dlg-accord').open) $('dlg-accord').showModal();
+}
+$('b-pas-accord').onclick = () => { const r = edition; $('dlg-depense').close(); ouvrirAccord(r); };
+$('b-corriger').onclick = () => { $('dlg-accord').close(); modifier(discutee); };
+$('b-accord').onclick = async () => { if (await agir(() => api('DELETE', `depenses/${discutee.id}/desaccord`), 'C’est noté, tu es d’accord')) $('dlg-accord').close(); };
+surEnvoi($('f-accord'), async () => {
+  const texte = $('message').value.trim();
+  if (!texte) throw new Error(discutee.desaccord_de ? 'Écris ta réponse.' : 'Écris quelques mots pour expliquer.');
+  try {
+    await api('POST', `depenses/${discutee.id}/${discutee.desaccord_de ? 'messages' : 'desaccord'}`, { texte });
+  } catch (e) {
+    if (e.status === 409) await charger();
+    throw e;
+  }
+  $('dlg-accord').close();
+  toast(`Envoyé à ${NOM[autre(moi())]}`);
+  await charger();
+});
+
 // ---------- Remboursement ----------
 function aideRegler() {
-  const c = lireMontant($('r-montant').value), { de, a, montant } = solde, n = ouvertes.length;
-  const classe = `${n > 1 ? `Les ${n} lignes passeront` : 'La ligne passera'} dans « Déjà réglé ».`;
+  const c = lireMontant($('r-montant').value), { de, a, montant } = solde, n = ouvertes.length, d = ouvertes.filter((r) => r.desaccord_de).length;
+  const classe = `${n > 1 ? `Les ${n} lignes passeront` : 'La ligne passera'} dans « Déjà réglé »${d ? `, ${d > 1 ? `les ${d} désaccords compris` : 'le désaccord compris'}` : ''}.`;
   $('r-resultat').textContent = !montant ? `Les comptes sont à zéro. ${classe}`
-    : !c ? `${NOM[de]} doit ${eur(montant)} à ${NOM[a]}.`
+    : !c ? `${quiDoit(de, montant)}.`
       : c === montant ? `${NOM[de]} rembourse ${NOM[a]} et tout est réglé. ${classe}`
         : c < montant ? `${NOM[de]} verse ${eur(c)} à ${NOM[a]}. Il restera ${eur(montant - c)} à payer.`
-          : `${NOM[de]} verse ${eur(c - montant)} de trop : ${NOM[a]} lui devra cette somme.`;
+          : `${NOM[de]} verse ${eur(c - montant)} de trop. ${quiDoit(a, c - montant, true)}.`;
 }
 $('b-regle').onclick = () => {
   cle = cleUnique();
@@ -300,9 +398,18 @@ function aCopier(titre, aide, texte) {
   $('t-copier').textContent = titre;
   $('aide-copier').textContent = aide;
   $('a-copier').textContent = texte;
-  $('b-copier').textContent = 'Copier';
+  $('l-copier').textContent = 'Copier';
+  $('b-partager').hidden = !navigator.share; // sur ordinateur, il ne reste souvent que « Copier »
+  $('b-copier').classList.toggle('plein', !navigator.share);
   $('dlg-copier').showModal();
 }
+/** Feuille de partage du téléphone : WhatsApp, SMS, mail */
+$('b-partager').onclick = async () => {
+  try {
+    await navigator.share({ text: $('a-copier').textContent });
+    $('dlg-copier').close();
+  } catch (e) { if (e.name !== 'AbortError') toast('Le partage n’a pas marché. Utilise « Copier ».'); }
+};
 $('b-copier').onclick = async () => {
   try {
     await navigator.clipboard.writeText($('a-copier').textContent);
@@ -310,7 +417,7 @@ $('b-copier').onclick = async () => {
     toast('Copié, prêt à coller dans un message');
   } catch {
     getSelection().selectAllChildren($('a-copier'));
-    $('b-copier').textContent = 'Texte sélectionné, copie-le à la main';
+    $('l-copier').textContent = 'Texte sélectionné, copie-le à la main';
   }
 };
 function recap() {
@@ -319,7 +426,8 @@ function recap() {
     return r.type === 'versement' ? `- Versement de ${p} à ${o}${q} : ${eur(r.montant)}`
       : `- ${r.objet}${q} : ${eur(r.montant)} ${parQui(r)}, ${MODE[r.partage]}.${c ? ` ${doit} doit ${eur(c)}.` : ''}${r.note ? `\n  Note : ${r.note.replace(/\n/g, ' ')}` : ''}`;
   });
-  aCopier('Récap à envoyer', 'À coller dans un SMS, WhatsApp ou un mail.', [`Dépenses partagées au ${enDate(aujourdhui(), true)}`, `${phraseSolde()}.`,
+  // envoyé à quelqu'un d'autre : les noms, jamais « tu »
+  aCopier('Récap', 'Où en sont les comptes aujourd’hui, avec le détail.', [`Dépenses partagées au ${enDate(aujourdhui(), true)}`, solde.montant ? `${NOM[solde.de]} doit ${eur(solde.montant)} à ${NOM[solde.a]}.` : 'Tout est réglé.',
     ...(l.length ? ['', 'Le détail :', ...l] : []),
     ...(solde.papa && solde.maman && solde.montant ? ['', `Le calcul : ${eur(solde[solde.a])} - ${eur(solde[solde.de])} = ${eur(solde.montant)}`] : [])].join('\n'));
 }
@@ -338,27 +446,33 @@ const duMenu = (id, f) => { $(id).onclick = () => { $('dlg-menu').close(); f(); 
 const enLigne = (f) => () => (horsLigne ? toast('Disponible au retour du réseau') : f());
 $('b-menu').onclick = () => $('dlg-menu').showModal();
 duMenu('m-recap', recap);
+$('b-recap').onclick = recap;
 duMenu('m-signaler', enLigne(signaler.fenetreSignaler));
-duMenu('m-alertes', enLigne(() => alertes.fenetreAlertes(NOM[autre(moi())])));
+duMenu('m-alertes', enLigne(() => alertes.fenetreAlertes(NOM[autre(moi())], S.utilisateur)));
 duMenu('m-compte', enLigne(() => fenetreCompte(S, sortir)));
 signaler.brancher(() => S, charger, aCopier);
 alertes.brancher();
 $('b-ajout').onclick = nouvelle;
 $('b-vu').onclick = () => agir(() => api('POST', 'vu', { id: Math.max(...S.nouveautes.map((n) => +n.id)) }));
 $('cherche').oninput = histoire;
+function modifier(r) {
+  edition = r;
+  modele = null;
+  ouvrirDepense(r, 'Modifier');
+}
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   const d = b.dataset, trouver = (l, id) => l.find((x) => x.id === +id);
   if ('fermer' in d) b.closest('dialog').close();
-  else if ((d.ligne || d.note) && horsLigne) toast('Modification possible au retour du réseau');
+  else if ((d.ligne || d.note || d.litige) && horsLigne) toast('Modification possible au retour du réseau');
   else if (d.ligne) {
     const r = trouver(ouvertes, d.ligne);
     if (r.type === 'versement') return ouvrirNote(r);
-    edition = r;
-    modele = null;
-    ouvrirDepense(r, 'Modifier');
-  } else if (d.note) ouvrirNote(trouver(S.depenses, d.note));
+    modifier(r);
+  } else if (d.litige) ouvrirAccord(trouver(ouvertes, d.litige));
+  else if (d.recu) agir(() => api('POST', `${d.recu}/recu`), 'C’est confirmé');
+  else if (d.note) ouvrirNote(trouver(S.depenses, d.note));
   else if (d.noter) {
     const m = trouver(S.modeles, d.noter), mois = m.prochain, auj = aujourdhui();
     edition = null;
@@ -376,6 +490,8 @@ document.addEventListener('click', (e) => {
 });
 
 // ---------- Démarrage ----------
+for (const e of document.querySelectorAll('[data-pic]')) e.innerHTML = pic(e.dataset.pic);
+
 /** Après la connexion : données fraîches, alertes à jour, puis raccourci « Ajouter » éventuel */
 async function entrer() {
   await charger();

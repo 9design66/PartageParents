@@ -10,7 +10,7 @@ const VERSION = <?= json_encode(APP_VERSION) ?>;
 const CACHE = 'tiagoparents-' + VERSION;
 const FICHIERS = [
   '/', '/index.html', '/css/app.css', '/manifest.webmanifest', '/fonts/archivo.woff2',
-  '/js/main.js', '/js/api.js', '/js/ui.js', '/js/calcul.js', '/js/compte.js', '/js/alertes.js', '/js/signaler.js',
+  '/js/main.js', '/js/api.js', '/js/ui.js', '/js/calcul.js', '/js/compte.js', '/js/alertes.js', '/js/signaler.js', '/js/pictos.js',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/alerte.png',
 ];
 
@@ -33,20 +33,31 @@ self.addEventListener('fetch', (e) => {
 });
 
 // L'alerte reçue est vide : le téléphone vient chercher le texte ici, avec la session du parent.
+const montrer = (titre, body, tag) => self.registration.showNotification(titre, { body, tag, renotify: true, icon: '/icons/icon-192.png', badge: '/icons/alerte.png', lang: 'fr' });
+/** Le rappel du mois ne s'affiche qu'une fois par téléphone */
+async function premierRappel(mois) {
+  const c = await caches.open(CACHE), deja = await c.match('/rappel');
+  if (deja && await deja.text() === mois) return false;
+  await c.put('/rappel', new Response(mois));
+  return true;
+}
 self.addEventListener('push', (e) => {
   e.waitUntil((async () => {
-    let titre = 'Dépenses partagées', texte = 'Il y a du nouveau. Ouvre l’appli pour voir.';
+    let montre = false;
     try {
       const r = await fetch('/api/nouveautes', { credentials: 'same-origin', cache: 'no-store' });
-      const n = r.ok ? (await r.json()).nouveautes : [];
-      if (n.length) {
-        const nom = { papa: 'Papa', maman: 'Maman' }[n[0].parent];
-        titre = `${nom} ${n[0].texte}`;
-        texte = n.length > 1 ? `et ${n.length - 1} autre${n.length > 2 ? 's changements' : ' changement'}` : 'Suivi des dépenses partagées';
+      const { nouveautes: n = [], rappel = null } = r.ok ? await r.json() : {};
+      if (rappel && await premierRappel(rappel.mois)) {
+        await montrer(rappel.titre, rappel.texte, 'rappel');
+        montre = true;
+      } else if (n.length) {
+        const nom = { papa: 'Papa ', maman: 'Maman ' }[n[0].parent] || '';
+        await montrer(nom + n[0].texte, n.length > 1 ? `et ${n.length - 1} autre${n.length > 2 ? 's changements' : ' changement'}` : 'Suivi des dépenses partagées', 'depenses');
+        montre = true;
         self.navigator.setAppBadge?.(n.length).catch(() => {});
       }
     } catch { /* sans réseau ou déconnecté : message général */ }
-    await self.registration.showNotification(titre, { body: texte, tag: 'depenses', renotify: true, icon: '/icons/icon-192.png', badge: '/icons/alerte.png', lang: 'fr' });
+    if (!montre) await montrer('Dépenses partagées', 'Il y a du nouveau. Ouvre l’appli pour voir.', 'depenses');
   })());
 });
 
