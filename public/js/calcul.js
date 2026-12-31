@@ -2,16 +2,19 @@
 // avec les mêmes cas (tests/cas.json). Changer l'un = changer l'autre.
 export const autre = (p) => (p === 'papa' ? 'maman' : 'papa');
 
-/** Ce que l'autre parent doit à celui qui a payé, pour une ligne */
+/** À qui revient la part : celui qui a payé, ou l'autre parent quand c'est de l'argent reçu */
+export const revientA = (r) => (r.type === 'recette' ? autre(r.payeur) : r.payeur);
+
+/** La part à rendre, pour une ligne */
 export function part(r) {
   if (r.type === 'versement' || r.partage === 'total') return r.montant;
   return r.partage === 'aucun' ? 0 : Math.floor((r.montant + 1) / 2);
 }
 
-/** Avances de chacun, et qui doit combien à qui */
+/** Ce qui revient à chacun, et qui doit combien à qui */
 export function bilan(lignes) {
   const a = { papa: 0, maman: 0 };
-  for (const r of lignes) a[r.payeur] += part(r);
+  for (const r of lignes) a[revientA(r)] += part(r);
   const d = a.papa - a.maman;
   return { ...a, montant: Math.abs(d), de: d >= 0 ? 'maman' : 'papa', a: d >= 0 ? 'papa' : 'maman' };
 }
@@ -24,8 +27,8 @@ export function lireMontant(t) {
 
 const deux = (n) => String(n).padStart(2, '0');
 export const aujourdhui = (d = new Date()) => `${d.getFullYear()}-${deux(d.getMonth() + 1)}-${deux(d.getDate())}`;
-/** « 2026-12 » -> « 2027-01 » */
-export function moisSuivant(s) {
-  const [a, m] = s.split('-').map(Number);
-  return m === 12 ? `${a + 1}-01` : `${a}-${deux(m + 1)}`;
+/** « 2026-12 » et 3 -> « 2027-03 » */
+export function plusMois(s, n) {
+  const [a, m] = s.split('-').map(Number), t = a * 12 + m - 1 + n;
+  return `${Math.floor(t / 12)}-${deux(t % 12 + 1)}`;
 }

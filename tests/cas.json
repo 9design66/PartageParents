@@ -11,5 +11,10 @@
     {"type": "versement", "montant": 2000, "payeur": "maman", "partage": "total"}], "montant": 3000, "de": "maman"},
   {"nom": "versement en trop : le sens s'inverse", "lignes": [
     {"type": "depense", "montant": 1000, "payeur": "papa", "partage": "total"},
-    {"type": "versement", "montant": 1500, "payeur": "maman", "partage": "total"}], "montant": 500, "de": "papa"}
+    {"type": "versement", "montant": 1500, "payeur": "maman", "partage": "total"}], "montant": 500, "de": "papa"},
+  {"nom": "prime de 350 € reçue par Maman, moitié-moitié", "lignes": [{"type": "recette", "montant": 35000, "payeur": "maman", "partage": "moitie"}], "montant": 17500, "de": "maman"},
+  {"nom": "prime reçue par Maman, puis la moitié virée à Papa", "lignes": [
+    {"type": "recette", "montant": 35000, "payeur": "maman", "partage": "moitie"},
+    {"type": "versement", "montant": 17500, "payeur": "maman", "partage": "total"}], "montant": 0, "de": "maman"},
+  {"nom": "argent reçu par Papa qui revient en entier à Maman", "lignes": [{"type": "recette", "montant": 4000, "payeur": "papa", "partage": "total"}], "montant": 4000, "de": "papa"}
 ]

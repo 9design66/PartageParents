@@ -41,7 +41,7 @@ assert.equal((await x.req('POST', 'login', { identifiant: 'maman', mot_de_passe:
 const papa = new Client();
 assert.equal((await papa.req('POST', 'login', { identifiant: 'fred', mot_de_passe: 'motdepasse1' })).s, 200);
 let e = (await papa.req('GET', 'etat')).d;
-const sommes = (e_) => { const a = { papa: 0, maman: 0 }; for (const l of e_.depenses.filter((l) => l.reglement_id === null)) a[l.payeur] += l.type === 'versement' || l.partage === 'total' ? l.montant : l.partage === 'aucun' ? 0 : Math.floor((l.montant + 1) / 2); return a.papa - a.maman; };
+const sommes = (e_) => { const a = { papa: 0, maman: 0 }; for (const l of e_.depenses.filter((l) => l.reglement_id === null)) a[l.type === 'recette' ? { papa: 'maman', maman: 'papa' }[l.payeur] : l.payeur] += l.type === 'versement' || l.partage === 'total' ? l.montant : l.partage === 'aucun' ? 0 : Math.floor((l.montant + 1) / 2); return a.papa - a.maman; };
 const ouv = (e_) => e_.depenses.filter((l) => l.reglement_id === null).length;
 assert.equal(e.depenses.length, 25); assert.equal(ouv(e), 3); assert.equal(sommes(e), 3192); assert.equal(e.autre_actif, false);
 assert.ok(!JSON.stringify(e).includes('mot_de_passe')); ok('reprise du tableau : 25 lignes, 3 ouvertes, solde 31,92 €');
@@ -69,7 +69,7 @@ const d1 = dep({ objet: 'Cantine <b>', montant: 4551, payeur: 'maman' });
 const id = (await m2.req('POST', 'depenses', d1)).d.id;
 assert.equal((await m2.req('POST', 'depenses', d1)).d.id, id);
 e = (await papa.req('GET', 'etat')).d; assert.equal(ouv(e), 4); assert.equal(sommes(e), 3192 - 2276); ok('envoi répété : pas de doublon, l’autre parent voit la ligne');
-for (const f of [{ montant: 0 }, { montant: -5 }, { montant: 10.5 }, { montant: '100' }, { montant: 1e12 }, { payeur: 'voisin' }, { partage: 'x' }, { date: '2027-02-30' }, { date: ['a'] }, { objet: '' }, { objet: 'x'.repeat(81) }, { objet: ['a'] }, { note: 'x'.repeat(1001) }, { note: ['a'] }, { cle: 'x' }, { mois: '2027-13' }])
+for (const f of [{ montant: 0 }, { montant: -5 }, { montant: 10.5 }, { montant: '100' }, { montant: 1e12 }, { payeur: 'voisin' }, { partage: 'x' }, { date: '2027-02-30' }, { date: ['a'] }, { objet: '' }, { objet: 'x'.repeat(81) }, { objet: ['a'] }, { note: 'x'.repeat(1001) }, { note: ['a'] }, { cle: 'x' }, { type: 'versement' }, { tous_les: 5 }])
   assert.equal((await papa.req('POST', 'depenses', dep(f))).s, 400, JSON.stringify(f));
 assert.equal((await papa.req('POST', 'depenses', '{"a":')).s, 400);
 assert.equal((await papa.req('POST', 'depenses', dep({ note: 'x'.repeat(30000) }))).s, 413); ok('saisies invalides refusées');
@@ -82,8 +82,8 @@ assert.equal((await papa.req('DELETE', `depenses/${id}`)).s, 200);
 assert.equal((await papa.req('POST', `depenses/${id}/restaurer`)).s, 200); ok('suppression annulable');
 const mod = e.modeles[0];
 await papa.req('POST', 'depenses', dep({ objet: 'Adoucisseur janvier', montant: 3300, modele_id: mod.id, mois: '2027-01' }));
-for (const mois of ['2027-01', '2027-03', '2099-12', null]) assert.equal((await m2.req('POST', 'depenses', dep({ modele_id: mod.id, mois }))).s, 409, mois);
-e = (await papa.req('GET', 'etat')).d; assert.equal(e.modeles[0].dernier, '2027-01'); assert.equal(e.modeles[0].montant, 3300); ok('frais mensuel : mois suivant et montant retenus');
+for (const mois of ['2027-01', '2027-03', '2099-12', '2027-13', null]) assert.equal((await m2.req('POST', 'depenses', dep({ modele_id: mod.id, mois }))).s, 409, mois);
+e = (await papa.req('GET', 'etat')).d; { const m_ = e.modeles.find((x_) => x_.id === mod.id); assert.equal(m_.prochain, '2027-02'); assert.equal(m_.montant, 3300); } ok('frais mensuel : mois suivant et montant retenus');
 
 e = (await m2.req('GET', 'etat')).d;
 assert.ok(e.journal.some((j) => j.parent === 'papa' && j.texte === 'a modifié « Cantine <b> » : montant 45,51 € → 50,00 €'), JSON.stringify(e.journal));
@@ -156,7 +156,44 @@ e = (await papa.req('GET', 'etat')).d; assert.equal(ouv(e), 0); assert.equal(e.r
 assert.equal((await papa.req('DELETE', 'reglements/1')).s, 409);
 assert.equal((await papa.req('DELETE', `reglements/${e.reglements[0].id}`)).s, 200);
 e = (await papa.req('GET', 'etat')).d; assert.equal(sommes(e), 1342); assert.equal(ouv(e), 6);
-assert.equal((await papa.req('DELETE', 'reglements/1')).s, 409); ok('annulation du dernier remboursement seulement, jamais de la reprise');
+assert.equal((await papa.req('DELETE', 'reglements/1')).s, 409); ok('annulation d’un remboursement, jamais de la reprise');
+
+// Argent reçu : prime de 350 € touchée par Maman, la moitié revient à Papa
+{
+  const avant = sommes((await papa.req('GET', 'etat')).d), prime = { type: 'recette', objet: 'Prime de rentrée', montant: 35000, payeur: 'maman' };
+  const pid = (await m2.req('POST', 'depenses', dep(prime))).d.id;
+  let x_ = (await papa.req('GET', 'etat')).d; assert.equal(sommes(x_) - avant, 17500);
+  assert.ok(x_.journal[0].texte.includes('350,00 € reçus par Maman')); ok('argent reçu par Maman : elle doit la moitié à Papa');
+  const lg = x_.depenses.find((l) => l.id === pid);
+  assert.equal((await papa.req('PUT', `depenses/${pid}`, { ...dep(prime), type: 'versement', version: lg.version })).s, 400);
+  assert.equal((await papa.req('PUT', `depenses/${pid}`, { ...dep(prime), type: 'depense', version: lg.version })).s, 200);
+  assert.equal(sommes((await papa.req('GET', 'etat')).d) - avant, -17500); ok('dépense changée en argent reçu, et inversement');
+  await papa.req('DELETE', `depenses/${pid}`);
+  // déjà viré : le solde ne bouge pas, la ligne est réglée tout de suite
+  const p2 = dep({ ...prime, deja_vire: true }), nr = (await papa.req('GET', 'etat')).d.reglements.length;
+  const id2 = (await m2.req('POST', 'depenses', p2)).d.id; assert.equal((await m2.req('POST', 'depenses', p2)).d.id, id2);
+  x_ = (await papa.req('GET', 'etat')).d; assert.equal(sommes(x_), avant); assert.equal(x_.reglements.length, nr + 1);
+  assert.deepEqual([x_.reglements[0].de, x_.reglements[0].montant, x_.depenses.find((l) => l.id === id2).reglement_id], ['maman', 17500, x_.reglements[0].id]);
+  assert.equal((await papa.req('DELETE', `reglements/${x_.reglements[0].id}`)).s, 200);
+  assert.equal(sommes((await papa.req('GET', 'etat')).d) - avant, 17500); await papa.req('DELETE', `depenses/${id2}`); ok('part déjà virée : réglée d’office, et annulable');
+}
+
+// Frais réguliers : fréquence, modification, mois suivant
+{
+  const lire = async () => (await papa.req('GET', 'etat')).d.modeles;
+  await papa.req('POST', 'depenses', dep({ objet: 'Licence de foot', montant: 12000, date: '2026-09-10', tous_les: 12, partage: 'aucun' }));
+  let l = (await lire()).find((x_) => x_.objet === 'Licence de foot'); assert.deepEqual([l.prochain, l.tous_les], ['2027-09', 12]);
+  for (const f of [{ tous_les: 5 }, { tous_les: '3' }, { tous_les: 0 }, { prochain: '2027-13' }, { prochain: null, dernier: null }, { objet: '' }, { type: 'versement' }]) assert.equal((await papa.req('PUT', `modeles/${l.id}`, { ...l, ...f })).s, 400, JSON.stringify(f));
+  assert.equal((await papa.req('PUT', `modeles/${l.id}`, { ...l, tous_les: 3, prochain: '2026-11', montant: 4000 })).s, 200);
+  l = (await lire()).find((x_) => x_.id === l.id); assert.deepEqual([l.prochain, l.tous_les, l.montant], ['2026-11', 3, 4000]);
+  assert.equal((await papa.req('POST', 'depenses', dep({ modele_id: l.id, mois: '2026-11', partage: 'aucun' }))).s, 201);
+  assert.equal((await lire()).find((x_) => x_.id === l.id).prochain, '2027-02');
+  assert.ok((await papa.req('GET', 'etat')).d.journal.some((j) => j.texte.includes('fréquence chaque année → chaque trimestre, prochaine fois 09/2027 → 11/2026')));
+  assert.equal((await papa.req('DELETE', `modeles/${l.id}`)).s, 200); assert.equal((await papa.req('PUT', `modeles/${l.id}`, l)).s, 409); ok('frais réguliers : fréquence modifiable, arrêt, prochain mois calculé');
+  // téléphone resté en version 1.1
+  await papa.req('POST', 'depenses', dep({ objet: 'Vieux', partage: 'aucun', mensuel: true, date: '2026-12-02' }));
+  l = (await lire()).find((x_) => x_.objet === 'Vieux'); assert.deepEqual([l.prochain, l.dernier, l.tous_les], ['2027-01', '2026-12', 1]); await papa.req('DELETE', `modeles/${l.id}`); ok('ancienne version de l’appli encore comprise');
+}
 
 // Export
 await papa.req('POST', 'depenses', dep({ objet: '=1+1', partage: 'aucun', montant: 0 }));

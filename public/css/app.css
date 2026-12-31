@@ -72,7 +72,7 @@ section{margin-top:44px}section:has(>div[hidden]:only-child){display:none}
 .mensuel{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center;border-top:1px solid var(--filet);padding:14px 0}
 .mensuel b,.passee b{font-weight:600}
 .mensuel p,.passee span{font-size:15px;color:var(--gris)}
-.mensuel .texte{min-height:44px;font-size:15px;font-weight:500;color:var(--gris);justify-self:start}
+.mensuel .texte{grid-column:1/-1;min-height:44px;font-size:15px;font-weight:500;color:var(--gris);justify-self:start}
 #mensuel h2,#archives h2{margin-bottom:12px}
 details{border-top:1.5px solid var(--encre)}
 details:last-of-type{border-bottom:1.5px solid var(--encre)}
@@ -100,7 +100,7 @@ form label,legend{font-weight:600;font-stretch:92%;display:block;margin-bottom:6
 input,select,textarea{font:400 17px/1.35 Archivo,Helvetica,Arial,sans-serif;width:100%;min-height:52px;padding:12px;border:1.5px solid var(--encre);border-radius:0;background:var(--papier);color:var(--encre);-webkit-appearance:none;appearance:none}
 textarea{display:block;resize:vertical;min-height:84px}
 input[readonly]{border-color:var(--filet);color:var(--gris)}
-#montant,#r-montant{font-size:27px;font-weight:600;font-stretch:80%;padding-block:7px}
+#montant,#r-montant,#m-montant{font-size:27px;font-weight:600;font-stretch:80%;padding-block:7px}
 ::placeholder{color:var(--gris);opacity:1}
 .paire{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 fieldset{border:0;margin:0;padding:0}
@@ -154,3 +154,7 @@ form .coche{display:flex;gap:12px;align-items:center;font-weight:500;margin:0;mi
 .choix.suite{border-top:0}
 i{font-style:normal}
 .passee i{font-weight:600}
+.liste{position:relative}.liste select{padding-right:40px}
+.liste::after{content:"";position:absolute;right:16px;top:19px;width:8px;height:8px;border:solid var(--encre);border-width:0 2px 2px 0;transform:rotate(45deg);pointer-events:none}
+.paire>div{display:flex;flex-direction:column;justify-content:flex-end}
+.paire .liste select{font-stretch:84%;padding-right:32px}.paire .liste::after{right:13px}

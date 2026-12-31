@@ -1,13 +1,14 @@
 // Démarrage et écran principal.
 import { api, setCsrf, ErreurReseau } from './api.js';
-import { aujourdhui, autre, bilan, lireMontant, moisSuivant, part } from './calcul.js';
+import { aujourdhui, autre, bilan, lireMontant, part, plusMois, revientA } from './calcul.js';
 import { $, NOM, cleUnique, enDate, enHeure, erreurDans, esc, eur, nomMois, saisie, surEnvoi, toast } from './ui.js';
 import { connexion, fenetreCompte, jetonDuLien, ouvrirLien } from './compte.js';
 import * as alertes from './alertes.js';
 import * as signaler from './signaler.js';
 
-const COPIE = 'tiagoparents-etat';
+const COPIE = 'tiagoparents-etat-2'; // changer le numéro quand la forme des données change
 const MODE = { moitie: 'moitié-moitié', total: 'à rembourser en entier', aucun: 'sans partage' };
+const FREQUENCES = { 1: 'chaque mois', 2: 'tous les 2 mois', 3: 'chaque trimestre', 6: 'chaque semestre', 12: 'chaque année' };
 let S = null;            // données du serveur
 let ouvertes = [];       // lignes encore à régler
 let solde = bilan([]);
@@ -16,7 +17,7 @@ let edition = null, modele = null, cle = null;
 
 // ---------- Données ----------
 function garder() { try { localStorage.setItem(COPIE, JSON.stringify(S)); } catch { /* stockage indisponible */ } }
-function oublier() { S = null; try { localStorage.removeItem(COPIE); } catch { /* */ } }
+function oublier() { S = null; try { localStorage.removeItem(COPIE); localStorage.removeItem('tiagoparents-etat'); } catch { /* */ } }
 function copie() { try { const c = JSON.parse(localStorage.getItem(COPIE)); return c?.depenses && c.nouveautes && c.signalements ? c : null; } catch { return null; } }
 
 async function charger() {
@@ -44,12 +45,15 @@ const moi = () => S.utilisateur.parent;
 
 // ---------- Affichage ----------
 const phraseSolde = () => (solde.montant ? `${NOM[solde.de]} doit ${eur(solde.montant)} à ${NOM[solde.a]}` : 'Tout est réglé');
+/** « payés par Papa », « reçus par Maman » */
+const parQui = (r) => `${r.type === 'recette' ? 'reçus' : 'payés'} par ${NOM[r.payeur]}`;
 const note = (r) => (r.note ? `<span class="note">${esc(r.note)}</span>` : '');
 
-/** Une ligne du compte en T : elle est du côté de celui qui a payé, avec ce que l'autre lui doit */
+/** Une ligne du compte en T : elle est du côté du parent à qui la part revient */
 function entree(r) {
   const v = r.type === 'versement', c = part(r);
-  const detail = v ? r.note || '' : r.partage === 'moitie' ? `la moitié de ${eur(r.montant)}` : r.partage === 'total' ? 'en entier' : r.montant ? `${eur(r.montant)}, sans partage` : 'sans partage';
+  const detail = v ? `déjà versés par ${NOM[r.payeur]}${r.note ? ` (${r.note})` : ''}` : r.partage === 'moitie' ? `la moitié de ${eur(r.montant)} ${parQui(r)}`
+    : r.partage === 'total' ? `en entier, ${parQui(r)}` : `${eur(r.montant)} ${parQui(r)}, sans partage`;
   return `<button type="button" class="entree" data-ligne="${+r.id}"><b>${v ? 'Versement' : esc(r.objet)}</b>
     <strong>${eur(c)}</strong><span>${esc(detail)}</span>${r.date ? `<span>${esc(enDate(r.date))}</span>` : ''}${v ? '' : note(r)}</button>`;
 }
@@ -57,7 +61,7 @@ function entree(r) {
 function passee(r) {
   const v = r.type === 'versement';
   return `<button type="button" class="passee" data-note="${+r.id}"><b>${v ? 'Versement' : esc(r.objet)}</b><b>${eur(r.montant)}</b>
-    <span>${v ? `de <i class="${r.payeur}">${NOM[r.payeur]}</i>` : `payés par <i class="${r.payeur}">${NOM[r.payeur]}</i>, ${MODE[r.partage]}`}${r.date ? `, le ${esc(enDate(r.date))}` : ''}</span>${v ? '' : note(r)}</button>`;
+    <span>${v ? `de <i class="${r.payeur}">${NOM[r.payeur]}</i>` : `${r.type === 'recette' ? 'reçus' : 'payés'} par <i class="${r.payeur}">${NOM[r.payeur]}</i>, ${MODE[r.partage]}`}${r.date ? `, le ${esc(enDate(r.date))}` : ''}</span>${v ? '' : note(r)}</button>`;
 }
 
 function encres() {
@@ -72,7 +76,7 @@ function encres() {
   r.style.left = `${100 - reste}%`;
   r.style.width = `${reste}%`;
   r.textContent = reste >= 45 && solde.papa && solde.maman ? `reste ${eur(solde.montant)}` : '';
-  for (const p of ['papa', 'maman']) $(`e-${p}`).textContent = `${NOM[p]} a avancé ${eur(solde[p])}`;
+  for (const p of ['papa', 'maman']) $(`e-${p}`).textContent = `${eur(solde[p])} reviennent à ${NOM[p]}`;
 }
 
 function rendre() {
@@ -89,7 +93,7 @@ function rendre() {
   $('actions').hidden = horsLigne;
   $('b-regle').hidden = !ouvertes.length;
   for (const p of ['papa', 'maman']) {
-    const l = ouvertes.filter((r) => r.payeur === p);
+    const l = ouvertes.filter((r) => revientA(r) === p);
     $(`l-${p}`).innerHTML = l.map(entree).join('') || '<p class="vide">Rien en attente</p>';
     $(`t-${p}`).innerHTML = `${NOM[autre(p)]} lui doit <b>${eur(solde[p])}</b>`;
   }
@@ -98,9 +102,9 @@ function rendre() {
   $('l-nouveau').innerHTML = S.nouveautes.map((n) => `<li><b class="${n.parent}">${NOM[n.parent]}</b> ${esc(n.texte)}</li>`).join('');
   (S.nouveautes.length ? navigator.setAppBadge?.(S.nouveautes.length) : navigator.clearAppBadge?.())?.catch(() => {});
   $('mensuel').hidden = !S.modeles.length || horsLigne;
-  $('modeles').innerHTML = S.modeles.map((m) => `<article class="mensuel"><div><b>${esc(m.objet)}</b><p>${eur(m.montant)} payés par <span class="${m.payeur}">${NOM[m.payeur]}</span></p></div>
-    <button type="button" data-noter="${+m.id}">Noter ${nomMois(moisSuivant(m.dernier))}</button>
-    <button type="button" class="texte" data-retirer="${+m.id}" aria-label="Retirer ${esc(m.objet)} des frais mensuels">Retirer</button></article>`).join('');
+  $('modeles').innerHTML = S.modeles.map((m) => `<article class="mensuel"><div><b>${esc(m.objet)}</b><p>${eur(m.montant)} ${m.type === 'recette' ? 'reçus' : 'payés'} par <span class="${m.payeur}">${NOM[m.payeur]}</span>, ${FREQUENCES[m.tous_les]}</p>${proche(m) ? '' : `<p>prochaine fois : ${nomMois(m.prochain)} ${esc(m.prochain.slice(0, 4))}</p>`}</div>
+    <button type="button" data-noter="${+m.id}">Noter${proche(m) ? ` ${nomMois(m.prochain)}` : ''}</button>
+    <button type="button" class="texte" data-regulier="${+m.id}" aria-label="Modifier le frais régulier ${esc(m.objet)}">Modifier ou arrêter</button></article>`).join('');
   $('inviter').hidden = S.autre_actif || horsLigne;
   $('t-inviter').textContent = `${NOM[autre(moi())]} n’a pas encore son accès`;
   histoire();
@@ -109,8 +113,11 @@ function rendre() {
   if ($('dlg-regler').open) aideRegler();
 }
 
+/** À noter ce mois-ci ou le mois prochain ? */
+const proche = (m) => m.prochain <= plusMois(aujourdhui().slice(0, 7), 1);
+
 function histoire() {
-  const q = $('cherche').value.trim().toLowerCase(), der = S.reglements[0];
+  const q = $('cherche').value.trim().toLowerCase();
   let n = 0;
   $('lots').innerHTML = S.reglements.map((l) => {
     const toutes = S.depenses.filter((d) => d.reglement_id === l.id);
@@ -119,7 +126,7 @@ function histoire() {
     if (!vues.length) return '';
     const t = l.repris ? 'Soldé avant l’appli, repris du tableau' : l.montant ? `${NOM[l.de]} a remboursé ${eur(l.montant)} à ${NOM[autre(l.de)]}` : 'Comptes à zéro';
     return `<div class="lot"><h3>${t}</h3><p class="gris">${[l.date && `Le ${enDate(l.date)}`, l.moyen?.toLowerCase()].filter(Boolean).map(esc).join(', ')}</p>
-      ${l === der && !l.repris && !q && !horsLigne ? `<button type="button" class="texte" data-annuler="${+l.id}">Annuler ce remboursement</button>` : ''}
+      ${!l.repris && !q && !horsLigne ? `<button type="button" class="texte" data-annuler="${+l.id}">Annuler ce remboursement</button>` : ''}
       ${vues.map(passee).join('')}</div>`;
   }).join('') || (q ? '<p class="vide">Aucune dépense ne correspond.</p>' : '');
   $('t-reglees').textContent = n ? `Déjà réglé (${n})` : 'Déjà réglé';
@@ -136,12 +143,20 @@ async function agir(f, ok, annuler) {
 const choix = (n) => document.querySelector(`input[name=${n}]:checked`)?.value;
 const cocher = (n, v) => { for (const e of document.querySelectorAll(`input[name=${n}]`)) e.checked = e.value === v; };
 
+const PARTAGE_TOTAL = (type, p) => (!p ? 'Tout revient à l’autre parent' : type === 'recette' ? `Tout revient à ${NOM[autre(p)]}` : `${NOM[autre(p)]} rembourse tout`);
 function aideDepense() {
-  const p = choix('payeur'), s = choix('partage'), c = lireMontant($('montant').value);
-  $('l-total').textContent = p ? `${NOM[autre(p)]} rembourse tout` : 'L’autre parent rembourse tout';
+  const type = choix('type-ligne'), recu = type === 'recette', p = choix('payeur'), s = choix('partage'), c = lireMontant($('montant').value);
+  $('l-payeur').textContent = recu ? 'Qui l’a reçu ?' : 'Qui a payé ?';
+  $('l-objet').textContent = recu ? 'Ça vient d’où ?' : 'C’est pour quoi ?';
+  $('objet').placeholder = recu ? 'Prime de rentrée, bourse, mutuelle' : 'Coiffeur, cadeau, cantine';
+  $('l-total').textContent = PARTAGE_TOTAL(type, p);
+  const de = p && (recu ? p : autre(p)), vire = !edition && !!p && s !== 'aucun';
+  $('z-vire').hidden = !vire;
+  if (vire) $('l-vire').textContent = `${NOM[de]} a déjà viré sa part à ${NOM[autre(de)]}`;
   $('resultat').textContent = !p || (c === null && s !== 'aucun') ? ''
-    : s === 'aucun' ? 'Personne ne doit rien pour cette dépense.'
-      : `${NOM[autre(p)]} devra ${eur(part({ montant: c, partage: s }))} à ${NOM[p]}.`;
+    : s === 'aucun' ? `Personne ne doit rien pour ${recu ? 'cet argent' : 'cette dépense'}.`
+      : vire && $('deja-vire').checked ? `Le solde ne bouge pas : ${eur(part({ type, montant: c, partage: s }))} déjà virés par ${NOM[de]}. La ligne ira dans « Déjà réglé ».`
+        : `${NOM[de]} devra ${eur(part({ type, montant: c, partage: s }))} à ${NOM[autre(de)]}.`;
 }
 function ouvrirDepense(v, titre) {
   cle = cleUnique();
@@ -150,42 +165,80 @@ function ouvrirDepense(v, titre) {
   $('montant').value = v.montant == null ? '' : saisie(v.montant);
   $('date').value = v.date || '';
   $('note').value = v.note || '';
-  $('mensuel-oui').checked = false;
+  $('frequence').value = '0';
+  $('deja-vire').checked = false;
+  cocher('type-ligne', v.type || 'depense');
   cocher('payeur', v.payeur);
   cocher('partage', v.partage || 'moitie');
   $('b-suppr').hidden = !edition;
-  $('z-mensuel').hidden = !!(edition || modele);
+  $('z-frequence').hidden = !!(edition || modele);
   $('auteur').hidden = !edition?.cree_par;
   $('auteur').textContent = edition?.cree_par ? `Ligne ajoutée par ${NOM[edition.cree_par]}` : '';
   erreurDans($('f-depense'), '');
   aideDepense();
   $('dlg-depense').showModal();
 }
-function nouvelle() { edition = modele = null; ouvrirDepense({ payeur: moi(), date: aujourdhui() }, 'Ajouter une dépense'); }
+function nouvelle() { edition = modele = null; ouvrirDepense({ payeur: moi(), date: aujourdhui() }, 'Ajouter'); }
 
 $('f-depense').addEventListener('input', () => { erreurDans($('f-depense'), ''); aideDepense(); });
 surEnvoi($('f-depense'), async () => {
-  const payeur = choix('payeur'), partage = choix('partage'), objet = $('objet').value.trim(), brut = $('montant').value.trim();
+  const type = choix('type-ligne'), payeur = choix('payeur'), partage = choix('partage'), objet = $('objet').value.trim(), brut = $('montant').value.trim();
   const montant = !brut && partage === 'aucun' ? 0 : lireMontant(brut);
-  if (!objet) throw new Error('Indique à quoi correspond la dépense.');
+  if (!objet) throw new Error('Indique de quoi il s’agit.');
   if (montant === null || (!montant && partage !== 'aucun')) throw new Error('Entre un montant, par exemple 18 ou 18,50.');
-  if (!payeur) throw new Error('Choisis qui a payé.');
+  if (!payeur) throw new Error(type === 'recette' ? 'Choisis qui a reçu l’argent.' : 'Choisis qui a payé.');
   if (!$('date').validity.valid) throw new Error('La date n’est pas valable.');
-  const d = { objet, montant, payeur, partage, date: $('date').value || null, note: $('note').value };
+  const d = { type, objet, montant, payeur, partage, date: $('date').value || null, note: $('note').value };
   try {
     if (edition) await api('PUT', `depenses/${edition.id}`, { ...d, version: edition.version });
-    else await api('POST', 'depenses', { ...d, cle, ...(modele ? { modele_id: modele.id, mois: modele.mois } : { mensuel: $('mensuel-oui').checked }) });
+    else await api('POST', 'depenses', { ...d, cle, deja_vire: !$('z-vire').hidden && $('deja-vire').checked, ...(modele ? { modele_id: modele.id, mois: modele.mois } : { tous_les: +$('frequence').value }) });
   } catch (e) {
     if (e.status === 409) await charger(); // l'autre parent vient de changer cette ligne : la liste est remise à jour
     throw e;
   }
   $('dlg-depense').close();
-  toast(edition ? 'Dépense modifiée' : 'Dépense ajoutée');
+  toast(edition ? 'Ligne modifiée' : type === 'recette' ? 'Argent reçu ajouté' : 'Dépense ajoutée');
   await charger();
 });
 
 const supprimer = (id) => agir(() => api('DELETE', `depenses/${id}`), 'Ligne supprimée', () => agir(() => api('POST', `depenses/${id}/restaurer`), 'Ligne remise'));
 $('b-suppr').onclick = async () => { if (await supprimer(edition.id)) $('dlg-depense').close(); };
+
+// ---------- Frais réguliers ----------
+let regulier = null;
+function aideModele() {
+  $('l-m-payeur').textContent = regulier.type === 'recette' ? 'Qui le reçoit ?' : 'Qui paie ?';
+  $('l-m-total').textContent = PARTAGE_TOTAL(regulier.type, choix('m-payeur'));
+}
+function ouvrirModele(m) {
+  regulier = m;
+  const debut = plusMois(aujourdhui().slice(0, 7), -1), mois = Array.from({ length: 27 }, (_, i) => plusMois(debut, i));
+  if (!mois.includes(m.prochain)) mois.unshift(m.prochain);
+  $('m-prochain').innerHTML = mois.map((x) => `<option value="${esc(x)}">${nomMois(x)} ${esc(x.slice(0, 4))}</option>`).join('');
+  $('m-prochain').value = m.prochain;
+  $('m-frequence').value = m.tous_les;
+  $('m-objet').value = m.objet;
+  $('m-montant').value = saisie(m.montant);
+  cocher('m-payeur', m.payeur);
+  cocher('m-partage', m.partage);
+  erreurDans($('f-modele'), '');
+  aideModele();
+  $('dlg-modele').showModal();
+}
+$('f-modele').addEventListener('input', aideModele);
+surEnvoi($('f-modele'), async () => {
+  const objet = $('m-objet').value.trim(), montant = lireMontant($('m-montant').value);
+  if (!objet) throw new Error('Donne un nom à ce frais.');
+  if (montant === null) throw new Error('Entre un montant, par exemple 32,38.');
+  await api('PUT', `modeles/${regulier.id}`, { type: regulier.type, objet, montant, payeur: choix('m-payeur'), partage: choix('m-partage'), tous_les: +$('m-frequence').value, prochain: $('m-prochain').value });
+  $('dlg-modele').close();
+  toast('Frais régulier modifié');
+  await charger();
+});
+$('b-arreter').onclick = async () => {
+  const { id, ...m } = regulier;
+  if (await agir(() => api('DELETE', `modeles/${id}`), 'Frais régulier arrêté', () => agir(() => api('POST', 'modeles', m), 'Frais régulier remis'))) $('dlg-modele').close();
+};
 
 // ---------- Note seule : versements et lignes déjà réglées ----------
 let notee = null;
@@ -193,7 +246,7 @@ function ouvrirNote(r) {
   notee = r;
   const v = r.type === 'versement';
   $('t-note').textContent = v ? `Versement de ${NOM[r.payeur]}` : r.objet;
-  $('i-note').textContent = `${eur(r.montant)}${v ? '' : ` payés par ${NOM[r.payeur]}, ${MODE[r.partage]}`}${r.date ? `, le ${enDate(r.date)}` : ''}`;
+  $('i-note').textContent = `${eur(r.montant)}${v ? '' : ` ${parQui(r)}, ${MODE[r.partage]}`}${r.date ? `, le ${enDate(r.date)}` : ''}`;
   $('note-seule').value = r.note || '';
   $('b-suppr-versement').hidden = !v || r.reglement_id !== null;
   erreurDans($('f-note'), '');
@@ -262,9 +315,9 @@ $('b-copier').onclick = async () => {
 };
 function recap() {
   const l = ouvertes.map((r) => {
-    const p = NOM[r.payeur], o = NOM[autre(r.payeur)], q = r.date ? ` (${enDate(r.date)})` : '', c = part(r);
+    const p = NOM[r.payeur], o = NOM[autre(r.payeur)], doit = NOM[autre(revientA(r))], q = r.date ? ` (${enDate(r.date)})` : '', c = part(r);
     return r.type === 'versement' ? `- Versement de ${p} à ${o}${q} : ${eur(r.montant)}`
-      : `- ${r.objet}${q} : ${eur(r.montant)} payés par ${p}, ${MODE[r.partage]}.${c ? ` ${o} doit ${eur(c)}.` : ''}${r.note ? `\n  Note : ${r.note.replace(/\n/g, ' ')}` : ''}`;
+      : `- ${r.objet}${q} : ${eur(r.montant)} ${parQui(r)}, ${MODE[r.partage]}.${c ? ` ${doit} doit ${eur(c)}.` : ''}${r.note ? `\n  Note : ${r.note.replace(/\n/g, ' ')}` : ''}`;
   });
   aCopier('Récap à envoyer', 'À coller dans un SMS, WhatsApp ou un mail.', [`Dépenses partagées au ${enDate(aujourdhui(), true)}`, `${phraseSolde()}.`,
     ...(l.length ? ['', 'Le détail :', ...l] : []),
@@ -304,17 +357,16 @@ document.addEventListener('click', (e) => {
     if (r.type === 'versement') return ouvrirNote(r);
     edition = r;
     modele = null;
-    ouvrirDepense(r, 'Modifier la dépense');
+    ouvrirDepense(r, 'Modifier');
   } else if (d.note) ouvrirNote(trouver(S.depenses, d.note));
   else if (d.noter) {
-    const m = trouver(S.modeles, d.noter), mois = moisSuivant(m.dernier), auj = aujourdhui();
+    const m = trouver(S.modeles, d.noter), mois = m.prochain, auj = aujourdhui();
     edition = null;
     modele = { id: m.id, mois };
-    ouvrirDepense({ ...m, objet: `${m.objet} ${nomMois(mois)}`, date: auj.startsWith(mois) ? auj : `${mois}-01` }, `Noter ${nomMois(mois)}`);
-  } else if (d.retirer) {
-    const { id, ...m } = trouver(S.modeles, d.retirer);
-    agir(() => api('DELETE', `modeles/${id}`), 'Frais mensuel retiré', () => agir(() => api('POST', 'modeles', m), 'Frais mensuel remis'));
-  } else if (d.annuler) {
+    const quand = +m.tous_les === 12 ? mois.slice(0, 4) : nomMois(mois); // « Prime de rentrée 2027 », « Adoucisseur janvier »
+    ouvrirDepense({ ...m, objet: `${m.objet} ${quand}`, date: auj.startsWith(mois) ? auj : `${mois}-01` }, `Noter ${nomMois(mois)} ${mois.slice(0, 4)}`);
+  } else if (d.regulier) ouvrirModele(trouver(S.modeles, d.regulier));
+  else if (d.annuler) {
     const n = S.depenses.filter((x) => x.reglement_id === +d.annuler).length;
     $('aide-annuler').textContent = `${n > 1 ? `Les ${n} lignes redeviendront` : 'La ligne redeviendra'} à régler, comme avant.`;
     erreurDans($('dlg-annuler'), '');
@@ -350,7 +402,15 @@ function panne(e) {
   $('porte').innerHTML = `<h1>Suivi des dépenses partagées</h1><p>${esc(e.message)}</p><div class="pile"><button type="button" class="plein" id="reessayer">Réessayer</button></div>`;
   $('reessayer').onclick = () => location.reload();
 }
-const rafraichir = () => { if (S && document.visibilityState === 'visible') charger().catch(panne); };
+// Nouvelle version installée en arrière-plan : la page se recharge d'elle-même, jamais pendant une saisie
+let aRecharger = false;
+const recharger = () => { if (aRecharger && !document.querySelector('dialog[open]')) location.reload(); };
+if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { aRecharger = true; recharger(); });
+
+const rafraichir = () => {
+  recharger();
+  if (S && document.visibilityState === 'visible') charger().catch(panne);
+};
 document.addEventListener('visibilitychange', rafraichir); // l'autre parent a pu ajouter une ligne
 window.addEventListener('online', rafraichir);
 window.addEventListener('hashchange', () => { if (/^#\/acces\//.test(location.hash)) demarrer().catch(panne); });

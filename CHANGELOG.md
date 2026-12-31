@@ -1,5 +1,14 @@
 # Journal des versions
 
+## 1.2.0 (31/12/2026)
+
+- **Fréquence au choix** pour les frais réguliers : chaque mois, tous les 2 mois, chaque trimestre, semestre ou année. « Modifier ou arrêter » change le montant, la fréquence, la prochaine fois ou qui paie. Arrêter ne supprime que le rappel, jamais les dépenses déjà notées.
+- **Argent reçu** (prime de rentrée, bourse, mutuelle) : on indique qui l'a touché, et la part qui revient à l'autre se calcule. Peut aussi être régulier.
+- **« A déjà viré sa part »** : la ligne va directement dans « Déjà réglé », sans toucher au solde.
+- Les deux colonnes s'appellent maintenant « Revient à Papa » et « Revient à Maman ». Chaque ligne dit qui a payé ou reçu.
+- Tout remboursement noté peut s'annuler, pas seulement le dernier.
+- L'appli se recharge toute seule quand une nouvelle version est installée.
+
 ## 1.1.1 (31/12/2026)
 
 - **Appli introuvable** : consignes aux moteurs de recherche renforcées (ni résultat, ni extrait, ni image, ni copie en cache).

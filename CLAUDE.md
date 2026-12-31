@@ -12,10 +12,11 @@ Lire en entier avant de modifier quoi que ce soit. Projet construit sur le modè
 
 - Montants en **centimes entiers**, partout. Jamais de nombre à virgule.
 - `part()` : ce que l'autre parent doit pour une ligne. Moitié-moitié (centime impair arrondi au-dessus), à rembourser en entier, ou aucun partage.
-- `bilan()` : différence entre les parts avancées par chacun.
+- `revient_a()` : la part revient à celui qui a payé, ou à l'autre parent quand c'est de l'argent reçu (`type = 'recette'`, `payeur` = celui qui l'a touché).
+- `bilan()` : différence entre ce qui revient à chacun.
 - Le calcul existe deux fois, `app/calcul.php` et `public/js/calcul.js`, vérifié avec les mêmes cas (`tests/cas.json`). Changer les deux ensemble, puis `npm test`.
 - Le solde n'est jamais stocké. Une ligne est « à régler » tant que `reglement_id` est `NULL`.
-- Un remboursement égal au solde crée un `reglements` et y rattache les lignes ouvertes ; un autre montant crée une ligne `versement`. Le serveur refuse (409) si le solde ou le nombre de lignes ne sont plus ceux que le parent a vus.
+- Un remboursement égal au solde crée un `reglements` et y rattache les lignes ouvertes ; un autre montant crée une ligne `versement`. « A déjà viré sa part » (`deja_vire`) crée la ligne et son `reglements` d'un coup. Le serveur refuse (409) si le solde ou le nombre de lignes ne sont plus ceux que le parent a vus.
 
 ## Architecture
 
@@ -34,10 +35,16 @@ public/sw.php       service worker (version reprise de APP_VERSION), affiche les
 ## Graphisme (depuis 1.1.0)
 
 Frédéric est graphiste et refuse tout ce qui sent l'IA. La première version (aplat jaune, balançoire illustrée, coins ronds) a été rejetée. Parti pris actuel, à garder :
-- **Compte en T** : la position dit qui a payé. Trait épais, totaux soulignés d'un double trait, comme dans un livre de comptes.
+- **Compte en T** : la position dit à qui la part revient. Trait épais, totaux soulignés d'un double trait, comme dans un livre de comptes.
 - **Deux encres** : rouge `--rouge` = Papa, bleu `--bleu` = Maman, `--surimpression` là où elles se recouvrent. Aucune autre couleur, et jamais de couleur pour décorer.
 - **Une police**, Archivo variable (`font-stretch` étroit pour les sommes et les titres), hébergée avec l'appli.
 - Angles droits, filets, blanc. Pas de carte, d'ombre, d'arrondi, d'icône décorative, d'illustration, de capitales, de points médians ni de flèches dans les textes.
+
+## Frais et aides réguliers
+
+- Table `modeles` : `tous_les` en mois (1, 2, 3, 6, 12) et `prochain` (AAAA-MM). Rien n'est créé tout seul : un parent touche « Noter », vérifie, enregistre ; `prochain` avance alors de `tous_les` mois. Le serveur refuse (409) un mois qui n'est pas celui attendu, pour éviter les doublons.
+- `dernier` et `mensuel` dans l'API ne servent qu'aux téléphones encore en version 1.1 : à retirer dans une prochaine version.
+- Quand la forme des données de `GET /api/etat` change, changer le numéro de `COPIE` dans `main.js`.
 
 ## Alertes
 

@@ -27,7 +27,7 @@
     <div id="plaque" aria-hidden="true"><span id="b-papa"></span><span id="b-maman"></span><span id="b-deux"></span><div id="reste"></div></div>
     <p class="maman" id="e-maman"></p>
   </figure>
-  <div class="marge"><div id="actions"><button type="button" class="plein" id="b-ajout">Ajouter une dépense</button><button type="button" id="b-regle">Rembourser</button></div></div>
+  <div class="marge"><div id="actions"><button type="button" class="plein" id="b-ajout">Ajouter</button><button type="button" id="b-regle">Rembourser</button></div></div>
 </header>
 
 <main>
@@ -37,7 +37,7 @@
 </div></section>
 
 <section class="marge" id="ledger">
-  <div class="t"><h2 class="papa">Papa a payé</h2><h2 class="maman">Maman a payé</h2>
+  <div class="t"><h2 class="papa">Revient à Papa</h2><h2 class="maman">Revient à Maman</h2>
     <div class="cote c-papa" id="l-papa"></div><div class="cote c-maman" id="l-maman"></div>
     <p class="total"><span id="t-papa"></span></p><p class="total"><span id="t-maman"></span></p></div>
   <p class="aide" id="aide-t">Touche une ligne pour la modifier ou y ajouter une note.</p>
@@ -48,7 +48,8 @@
   <div class="rangee"><button type="button" class="plein" id="b-alertes-oui">Activer les alertes</button><button type="button" class="texte" id="b-alertes-non">Pas maintenant</button></div>
 </div></section>
 
-<section class="marge" id="mensuel"><h2>Chaque mois</h2><div id="modeles"></div></section>
+<section class="marge" id="mensuel"><h2>Frais et aides réguliers</h2><div id="modeles"></div>
+  <p class="aide">Rien n’est compté tant que tu ne l’as pas noté.</p></section>
 
 <section class="marge"><div id="inviter" hidden>
   <h2 id="t-inviter"></h2><p>Envoie un lien : l’autre parent choisit son mot de passe et voit les mêmes comptes que toi.</p>
@@ -77,12 +78,16 @@
 
 <dialog id="dlg-depense" aria-labelledby="t-depense"><form id="f-depense" novalidate>
   <h2 id="t-depense"></h2>
-  <div><label for="objet">C’est pour quoi ?</label><input id="objet" maxlength="80" autocomplete="off" placeholder="Coiffeur, cadeau, cantine"></div>
+  <fieldset><legend>C’est quoi ?</legend><div class="choix deux">
+    <label><input type="radio" name="type-ligne" value="depense">Une dépense</label>
+    <label><input type="radio" name="type-ligne" value="recette">De l’argent reçu</label>
+  </div></fieldset>
+  <div><label for="objet" id="l-objet">C’est pour quoi ?</label><input id="objet" maxlength="80" autocomplete="off" placeholder="Coiffeur, cadeau, cantine"></div>
   <div class="paire">
     <div><label for="montant">Montant en €</label><input id="montant" inputmode="decimal" autocomplete="off" placeholder="0,00"></div>
     <div><label for="date">Date</label><input id="date" type="date" min="2000-01-01" max="2099-12-31"></div>
   </div>
-  <fieldset><legend>Qui a payé ?</legend><div class="choix deux">
+  <fieldset><legend id="l-payeur">Qui a payé ?</legend><div class="choix deux">
     <label class="papa"><input type="radio" name="payeur" value="papa">Papa</label>
     <label class="maman"><input type="radio" name="payeur" value="maman">Maman</label>
   </div></fieldset>
@@ -92,11 +97,33 @@
     <label><input type="radio" name="partage" value="aucun">Pas de partage, juste pour info</label>
   </div></fieldset>
   <div><label for="note">Note</label><textarea id="note" maxlength="1000" rows="3" placeholder="Une précision pour l’autre parent (facultatif)"></textarea></div>
-  <label class="coche" id="z-mensuel"><input type="checkbox" id="mensuel-oui">Cette dépense revient chaque mois</label>
+  <div id="z-frequence"><label for="frequence">Ça revient ?</label><div class="liste"><select id="frequence"><option value="0">Non, une seule fois</option><option value="1">Chaque mois</option><option value="2">Tous les 2 mois</option><option value="3">Chaque trimestre</option><option value="6">Chaque semestre</option><option value="12">Chaque année</option></select></div></div>
+  <label class="coche" id="z-vire"><input type="checkbox" id="deja-vire"><span id="l-vire"></span></label>
   <p class="resultat" id="resultat" role="status"></p>
   <p class="gris" id="auteur" hidden></p>
   <p class="erreur" role="alert" hidden></p>
   <div class="pied"><button class="plein" type="submit">Enregistrer</button><button type="button" data-fermer>Annuler</button><button type="button" class="texte" id="b-suppr">Supprimer</button></div>
+</form></dialog>
+
+<dialog id="dlg-modele" aria-labelledby="t-modele"><form id="f-modele" novalidate>
+  <h2 id="t-modele">Modifier le frais régulier</h2>
+  <div><label for="m-objet">Nom</label><input id="m-objet" maxlength="60" autocomplete="off"></div>
+  <div><label for="m-frequence">Fréquence</label><div class="liste"><select id="m-frequence"><option value="1">Chaque mois</option><option value="2">Tous les 2 mois</option><option value="3">Chaque trimestre</option><option value="6">Chaque semestre</option><option value="12">Chaque année</option></select></div></div>
+  <div class="paire">
+    <div><label for="m-montant">Montant en €</label><input id="m-montant" inputmode="decimal" autocomplete="off"></div>
+    <div><label for="m-prochain">Prochaine fois</label><div class="liste"><select id="m-prochain"></select></div></div>
+  </div>
+  <fieldset><legend id="l-m-payeur">Qui paie ?</legend><div class="choix deux">
+    <label class="papa"><input type="radio" name="m-payeur" value="papa">Papa</label>
+    <label class="maman"><input type="radio" name="m-payeur" value="maman">Maman</label>
+  </div></fieldset>
+  <fieldset><legend>On fait comment ?</legend><div class="choix">
+    <label><input type="radio" name="m-partage" value="moitie">Moitié-moitié</label>
+    <label><input type="radio" name="m-partage" value="total"><span id="l-m-total"></span></label>
+    <label><input type="radio" name="m-partage" value="aucun">Pas de partage, juste pour info</label>
+  </div></fieldset>
+  <p class="erreur" role="alert" hidden></p>
+  <div class="pied"><button class="plein" type="submit">Enregistrer</button><button type="button" data-fermer>Annuler</button><button type="button" class="texte" id="b-arreter">Arrêter ce frais régulier</button></div>
 </form></dialog>
 
 <dialog id="dlg-note" aria-labelledby="t-note"><form id="f-note" novalidate>
