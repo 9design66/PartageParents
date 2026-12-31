@@ -67,7 +67,13 @@ Puis Menu → **Alertes sur ce téléphone** → Activer. Sur iPhone, les alerte
 
 À la main, dans le Terminal : `cd ~/tiagoparents && git pull --ff-only`.
 
-Tout seul : ajouter le dossier `tiagoparents` à la tâche Cron qui met déjà à jour Courses et Cubermaster : ce qui est poussé sur `main` est alors en ligne dans les 5 minutes. Les changements de base s'appliquent tout seuls.
+Tout seul : cPanel → **Tâches Cron** → *Ajouter une nouvelle tâche*, « Toutes les 5 minutes » (`*/5 * * * *`), commande :
+
+```bash
+umask 022; cd /home/design66/tiagoparents && git pull -q --ff-only >> /home/design66/logs/maj-tiagoparents.log 2>&1
+```
+
+Ce qui est poussé sur `main` est alors en ligne dans les 5 minutes. Les changements de base s'appliquent tout seuls.
 
 ## Tester en local
 

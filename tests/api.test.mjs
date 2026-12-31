@@ -108,6 +108,15 @@ assert.equal((await m2.req('POST', 'signalements', { type: 'bug', texte: ' ' }))
 assert.equal((await m2.req('POST', 'signalements', { type: 'bug', texte: 'Le bouton\nne marche pas', contexte: 'Version test' })).s, 201);
 let sg = (await papa.req('GET', 'etat')).d.signalements; assert.equal(sg.length, 1); assert.equal(sg[0].parent, 'maman'); assert.equal(sg[0].texte, 'Le bouton\nne marche pas');
 await papa.req('PUT', `signalements/${sg[0].id}`, { traite: true }); assert.equal(+(await m2.req('GET', 'etat')).d.signalements[0].traite, 1); ok('signalements : envoi, suivi et validation');
+await papa.req('POST', 'signalements', { type: 'idee', texte: 'Autre idée' });
+for (const traite of [true, false]) { // supprimable qu'il soit traité ou non
+  const { signalements } = (await m2.req('GET', 'etat')).d, cible = signalements.find((s_) => !!+s_.traite === traite);
+  assert.equal((await m2.req('DELETE', `signalements/${cible.id}`)).s, 200); assert.equal((await papa.req('DELETE', `signalements/${cible.id}`)).s, 409);
+  assert.ok(!(await papa.req('GET', 'etat')).d.signalements.some((s_) => s_.id === cible.id));
+  assert.equal((await papa.req('POST', `signalements/${cible.id}/restaurer`)).s, 200); assert.equal((await papa.req('POST', `signalements/${cible.id}/restaurer`)).s, 409);
+  assert.ok((await m2.req('GET', 'etat')).d.signalements.some((s_) => s_.id === cible.id && !!+s_.traite === traite));
+}
+assert.equal((await x.req('DELETE', 'signalements/1')).s, 401); ok('signalement supprimé, traité ou non, puis remis');
 
 // Alertes : adresses autorisées seulement, message vide, signature valable, abonnement expiré effacé
 {

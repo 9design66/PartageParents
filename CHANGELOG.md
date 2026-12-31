@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 1.2.1 (31/12/2026)
+
+- **Signalements** : « Supprimer », que le signalement soit traité ou non, avec « Remettre » tant que la fenêtre est ouverte.
+- Le bouton s'appelle maintenant « Copier les signalements » et copie toute la liste, avec l'état de chacun.
+
 ## 1.2.0 (31/12/2026)
 
 - **Fréquence au choix** pour les frais réguliers : chaque mois, tous les 2 mois, chaque trimestre, semestre ou année. « Modifier ou arrêter » change le montant, la fréquence, la prochaine fois ou qui paie. Arrêter ne supprime que le rappel, jamais les dépenses déjà notées.

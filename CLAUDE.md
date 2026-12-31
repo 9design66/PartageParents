@@ -55,7 +55,7 @@ Frédéric est graphiste et refuse tout ce qui sent l'IA. La première version (
 
 ## Travailler sur un signalement
 
-Menu → Signaler → « Copier pour Claude », collé dans une conversation. Traiter chaque point, augmenter la version, compléter le CHANGELOG, tester, pousser sur `main`, puis le dire simplement.
+Frédéric utilise Menu → Signaler → « Copier les signalements » et colle le texte dans une conversation (il ne veut pas voir le nom de Claude dans l'appli). Traiter chaque point, augmenter la version, compléter le CHANGELOG, tester, pousser sur `main`, puis le dire simplement.
 
 ## Règles à respecter
 

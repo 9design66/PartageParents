@@ -329,10 +329,13 @@ function euros(int $c): string
     return number_format($c / 100, 2, ',', ' ') . ' €';
 }
 
-function noter(string $texte): void
+/** $alerter = false : noté dans le journal, sans faire sonner le téléphone de l'autre */
+function noter(string $texte, bool $alerter = true): void
 {
     q('INSERT INTO journal (utilisateur_id, texte) VALUES (?, ?)', [current_user()['id'], mb_substr($texte, 0, 500)]);
-    prevenir_autre((int)current_user()['id']);
+    if ($alerter) {
+        prevenir_autre((int)current_user()['id']);
+    }
 }
 
 function extrait(string $v): string
@@ -384,7 +387,7 @@ function r_etat(): void
             FROM modeles ORDER BY prochain, id')->fetchAll(), ['id', 'montant', 'tous_les']),
         'journal' => q('SELECT j.id, j.texte, u.parent, DATE_FORMAT(j.le, "%Y-%m-%dT%H:%i:%sZ") AS le FROM journal j JOIN utilisateurs u ON u.id = j.utilisateur_id ORDER BY j.id DESC LIMIT 200')->fetchAll(),
         'nouveautes' => nouveautes(),
-        'signalements' => q('SELECT s.id, s.type, s.texte, s.contexte, s.traite, u.parent, DATE_FORMAT(s.cree_le, "%Y-%m-%dT%H:%i:%sZ") AS le FROM signalements s JOIN utilisateurs u ON u.id = s.utilisateur_id ORDER BY s.traite, s.id DESC LIMIT 100')->fetchAll(),
+        'signalements' => q('SELECT s.id, s.type, s.texte, s.contexte, s.traite, u.parent, DATE_FORMAT(s.cree_le, "%Y-%m-%dT%H:%i:%sZ") AS le FROM signalements s JOIN utilisateurs u ON u.id = s.utilisateur_id WHERE s.supprime_le IS NULL ORDER BY s.traite, s.id DESC LIMIT 100')->fetchAll(),
     ]);
 }
 
@@ -452,6 +455,28 @@ function r_signalement_traiter(array $m): void
 {
     q('UPDATE signalements SET traite = ? WHERE id = ?', [(body()['traite'] ?? null) === true ? 1 : 0, (int)$m[1]]);
     out(['ok' => true]);
+}
+
+/** Masqué seulement : « Remettre » l'annule. */
+function signalement_masquer(int $id, bool $masquer): void
+{
+    transaction(function () use ($id, $masquer) {
+        $s = q('SELECT texte FROM signalements WHERE id = ? AND supprime_le IS ' . ($masquer ? 'NULL' : 'NOT NULL') . ' FOR UPDATE', [$id])->fetch()
+            ?: fail('Ce signalement a déjà changé. Rouvre la liste.', 409);
+        q('UPDATE signalements SET supprime_le = ' . ($masquer ? 'NOW()' : 'NULL') . ' WHERE id = ?', [$id]);
+        noter(($masquer ? 'a supprimé' : 'a remis') . ' le signalement « ' . extrait($s['texte']) . ' »', false);
+    });
+    out(['ok' => true]);
+}
+
+function r_signalement_supprimer(array $m): void
+{
+    signalement_masquer((int)$m[1], true);
+}
+
+function r_signalement_restaurer(array $m): void
+{
+    signalement_masquer((int)$m[1], false);
 }
 
 // ======================= Dépenses =======================
@@ -769,6 +794,8 @@ $routes = [
     ['DELETE', 'alertes', 'r_alertes_couper', 'parent'],
     ['POST', 'signalements', 'r_signaler', 'parent'],
     ['PUT', 'signalements/(\d{1,9})', 'r_signalement_traiter', 'parent'],
+    ['DELETE', 'signalements/(\d{1,9})', 'r_signalement_supprimer', 'parent'],
+    ['POST', 'signalements/(\d{1,9})/restaurer', 'r_signalement_restaurer', 'parent'],
 ];
 
 try {
