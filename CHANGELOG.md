@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 1.3.1 (31/12/2026)
+
+- Nouvelle icône : un ticket coupé en deux, une moitié bleue et une moitié rose. Reprise sur l'écran de connexion et dans les alertes.
+
 ## 1.3.0 (31/12/2026)
 
 - **Nouveau graphisme** : prune pour le solde et les boutons, bleu doux pour Papa, rose pour Maman. Titre plus petit, colonnes « Papa » et « Maman », moins de texte. Nouvelle icône.

@@ -11,7 +11,7 @@ const CACHE = 'tiagoparents-' + VERSION;
 const FICHIERS = [
   '/', '/index.html', '/css/app.css', '/manifest.webmanifest', '/fonts/archivo.woff2',
   '/js/main.js', '/js/api.js', '/js/ui.js', '/js/calcul.js', '/js/compte.js', '/js/alertes.js', '/js/signaler.js', '/js/pictos.js',
-  '/icons/icon-192.png', '/icons/icon-512.png', '/icons/alerte.png',
+  '/icons/ticket-192.png', '/icons/ticket-512.png', '/icons/ticket-alerte.png',
 ];
 
 self.addEventListener('install', (e) => {
@@ -33,7 +33,7 @@ self.addEventListener('fetch', (e) => {
 });
 
 // L'alerte reçue est vide : le téléphone vient chercher le texte ici, avec la session du parent.
-const montrer = (titre, body, tag) => self.registration.showNotification(titre, { body, tag, renotify: true, icon: '/icons/icon-192.png', badge: '/icons/alerte.png', lang: 'fr' });
+const montrer = (titre, body, tag) => self.registration.showNotification(titre, { body, tag, renotify: true, icon: '/icons/ticket-192.png', badge: '/icons/ticket-alerte.png', lang: 'fr' });
 /** Le rappel du mois ne s'affiche qu'une fois par téléphone */
 async function premierRappel(mois) {
   const c = await caches.open(CACHE), deja = await c.match('/rappel');

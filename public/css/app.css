@@ -170,14 +170,11 @@ form .coche,.pile .coche{display:flex;gap:12px;align-items:center;font-weight:50
 .choix.suite{border-top:0}
 .signalement .rangee{margin-top:0}
 
-/* Connexion et installation. La marque : les deux colonnes sous le solde, comme l'écran de l'appli */
+/* Connexion et installation. La marque est l'icône de l'appli : un ticket coupé en deux, une moitié par parent */
 .page-seule #porte,body.page-seule:not(:has(#porte)){max-width:460px;margin-inline:auto;padding:max(36px,env(safe-area-inset-top)) 18px 40px}
 .page-seule h1{font-size:clamp(34px,9.8vw,46px);line-height:1;font-weight:640;font-stretch:80%;letter-spacing:-.012em;margin-bottom:16px;text-wrap:balance}
 .page-seule form,.page-seule .pile{margin-top:26px}
-.marque{display:block;width:76px;height:76px;margin-bottom:26px;position:relative;background:var(--prune)}
-.marque::before,.marque::after{content:"";position:absolute;top:28px;bottom:0;width:38px}
-.marque::before{left:0;background:var(--bleu)}
-.marque::after{right:0;background:var(--rose)}
+.marque{display:block;width:76px;height:76px;margin-bottom:26px;background:var(--prune) url(/icons/ticket-192.png) center/cover}
 
 @media(min-width:700px){
   dialog{margin:auto;border:0;border-top:6px solid var(--prune)}

@@ -40,6 +40,7 @@ Frédéric est graphiste et refuse tout ce qui sent l'IA. Historique : aplat jau
 - **Trois couleurs, un rôle chacune** : prune `--prune` = ce qui est entre les deux (solde, actions, menu), bleu doux `--bleu` = Papa, rose `--rose` = Maman. Le prune est le mélange des deux autres. `--pale` et `--doux` sont des prunes éclaircis. Pas d'autre teinte.
 - Les deux colonnes sont des aplats qui se touchent, titrées simplement « Papa » et « Maman ». La colonne dit à qui la part revient.
 - **Pictos** : dessinés pour l'appli dans `public/js/pictos.js` (24 x 24, pleins, angles droits). Un par type de dépense, deviné d'après le nom (`deviner()`), modifiable dans la fiche (`categorie`, `NULL` = deviné). Même liste que `CATEGORIES` dans `api.php` (un test le vérifie).
+- **Icône** (choisie par lui sur quatre propositions, 1.3.1) : un ticket coupé en deux, bleu et rose, sur fond prune. Fichiers `public/icons/ticket-*.png`. Si elle change encore, changer aussi le nom des fichiers : les téléphones gardent longtemps l'ancienne.
 - **Une police**, Archivo variable (`font-stretch` étroit pour les sommes et les titres), hébergée avec l'appli.
 - Angles droits, filets fins. Pas de carte, d'ombre, d'arrondi, d'illustration, de capitales, de points médians ni de flèches dans les textes.
 - **L'appli parle à celui qui la regarde** : « Maman te doit », « Tu dois » (`quiDoit()`). Seul le récap partagé garde les noms.
