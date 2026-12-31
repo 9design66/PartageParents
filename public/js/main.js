@@ -163,8 +163,13 @@ surEnvoi($('f-depense'), async () => {
   if (!payeur) throw new Error('Choisis qui a payé.');
   if (!$('date').validity.valid) throw new Error('La date n’est pas valable.');
   const d = { objet, montant, payeur, partage, date: $('date').value || null, note: $('note').value };
-  if (edition) await api('PUT', `depenses/${edition.id}`, { ...d, version: edition.version });
-  else await api('POST', 'depenses', { ...d, cle, ...(modele ? { modele_id: modele.id, mois: modele.mois } : { mensuel: $('mensuel-oui').checked }) });
+  try {
+    if (edition) await api('PUT', `depenses/${edition.id}`, { ...d, version: edition.version });
+    else await api('POST', 'depenses', { ...d, cle, ...(modele ? { modele_id: modele.id, mois: modele.mois } : { mensuel: $('mensuel-oui').checked }) });
+  } catch (e) {
+    if (e.status === 409) await charger(); // l'autre parent vient de changer cette ligne : la liste est remise à jour
+    throw e;
+  }
   $('dlg-depense').close();
   toast(edition ? 'Dépense modifiée' : 'Dépense ajoutée');
   await charger();

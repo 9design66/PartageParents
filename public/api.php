@@ -125,30 +125,35 @@ function email_du_corps(): ?string
     return $v;
 }
 
+/** Adresse du visiteur. En IPv6, son bloc /64 : un abonné peut changer d'adresse à volonté à l'intérieur. */
 function ip(): string
 {
-    return $_SERVER['REMOTE_ADDR'] ?? '?';
+    $ip = $_SERVER['REMOTE_ADDR'] ?? '?';
+    $b = @inet_pton($ip);
+    return $b !== false && strlen($b) === 16 && !str_starts_with($b, str_repeat("\0", 10) . "\xff\xff")
+        ? inet_ntop(substr($b, 0, 8) . str_repeat("\0", 8)) : $ip;
 }
 
 // ======================= Connexion =======================
 
-/** 10 échecs par adresse, 30 par compte, sur 15 minutes. */
-function freiner(string $identifiant): void
+/** 10 échecs par adresse, 30 par compte, sur 15 minutes. L'essai est enregistré avant de compter : une rafale ne passe pas entre les mailles. */
+function compter_essai(string $identifiant): int
 {
     q('DELETE FROM tentatives_connexion WHERE le < DATE_SUB(NOW(), INTERVAL 1 DAY)');
-    $parIp = (int)q('SELECT COUNT(*) FROM tentatives_connexion WHERE ip = ? AND le > DATE_SUB(NOW(), INTERVAL 15 MINUTE)', [ip()])->fetchColumn();
-    $parCompte = (int)q('SELECT COUNT(*) FROM tentatives_connexion WHERE identifiant = ? AND le > DATE_SUB(NOW(), INTERVAL 15 MINUTE)', [$identifiant])->fetchColumn();
-    if ($parIp >= 10 || $parCompte >= 30) {
-        fail('Trop de tentatives. Réessaie dans 15 minutes.', 429);
-    }
-}
-
-/** L'échec est compté avant la vérification : des essais lancés en rafale ne passent pas entre les mailles. */
-function verifier_mdp(string $identifiant, ?string $hash): bool
-{
-    freiner($identifiant);
     q('INSERT INTO tentatives_connexion (ip, identifiant) VALUES (?, ?)', [ip(), $identifiant]);
     $essai = (int)db()->lastInsertId();
+    $parIp = (int)q('SELECT COUNT(*) FROM tentatives_connexion WHERE ip = ? AND le > DATE_SUB(NOW(), INTERVAL 15 MINUTE)', [ip()])->fetchColumn();
+    $parCompte = (int)q('SELECT COUNT(*) FROM tentatives_connexion WHERE identifiant = ? AND le > DATE_SUB(NOW(), INTERVAL 15 MINUTE)', [$identifiant])->fetchColumn();
+    if ($parIp > 10 || $parCompte > 30) {
+        q('DELETE FROM tentatives_connexion WHERE id = ?', [$essai]); // un essai refusé ne prolonge pas l'attente
+        fail('Trop de tentatives. Réessaie dans 15 minutes.', 429);
+    }
+    return $essai;
+}
+
+function verifier_mdp(string $identifiant, ?string $hash): bool
+{
+    $essai = compter_essai($identifiant);
     // compte inconnu : même calcul, pour que la durée ne révèle rien
     $leurre = sprintf('$2y$%02d$%s', PASSWORD_BCRYPT_DEFAULT_COST, str_repeat('x', 21) . 'u' . str_repeat('x', 31));
     $ok = password_verify(secret('mot_de_passe'), $hash ?? $leurre) && $hash !== null;
@@ -274,6 +279,7 @@ function r_acces_utiliser(): void
             q('UPDATE utilisateurs SET identifiant = ?, email = ? WHERE id = ?', [$id, email_du_corps(), $a['utilisateur_id']]);
         }
         q('UPDATE utilisateurs SET mot_de_passe = ?, mdp_change_le = ? WHERE id = ?', [$hash, time(), $a['utilisateur_id']]);
+        acces_annuler((int)$a['utilisateur_id']); // les autres liens encore valables
         return (int)$a['utilisateur_id'];
     });
     ouvrir_session($uid);
@@ -348,7 +354,7 @@ function r_etat(): void
             FROM depenses d LEFT JOIN utilisateurs u ON u.id = d.cree_par WHERE d.supprime_le IS NULL ORDER BY d.id DESC')->fetchAll(), ['id', 'montant', 'reglement_id', 'version']),
         'reglements' => $entiers(q('SELECT id, de, montant, date, moyen, repris FROM reglements ORDER BY id DESC')->fetchAll(), ['id', 'montant', 'repris']),
         'modeles' => $entiers(q('SELECT id, objet, montant, payeur, partage, dernier FROM modeles ORDER BY id')->fetchAll(), ['id', 'montant']),
-        'journal' => q('SELECT j.texte, u.parent, DATE_FORMAT(j.le, "%Y-%m-%dT%H:%i:%sZ") AS le FROM journal j JOIN utilisateurs u ON u.id = j.utilisateur_id ORDER BY j.id DESC LIMIT 40')->fetchAll(),
+        'journal' => q('SELECT j.texte, u.parent, DATE_FORMAT(j.le, "%Y-%m-%dT%H:%i:%sZ") AS le FROM journal j JOIN utilisateurs u ON u.id = j.utilisateur_id ORDER BY j.id DESC LIMIT 200')->fetchAll(),
     ]);
 }
 
@@ -383,14 +389,20 @@ function r_depense_creer(): void
         if ($deja) {
             return (int)$deja;
         }
+        $modele = $b['modele_id'] ?? null;
+        if ($modele !== null) {
+            $dernier = is_int($modele) ? q('SELECT dernier FROM modeles WHERE id = ? FOR UPDATE', [$modele])->fetchColumn() : false;
+            if (!$dernier || $mois !== date('Y-m', strtotime("$dernier-01 +1 month"))) {
+                fail('Ce mois est déjà noté, ou ce frais mensuel a été retiré. Vérifie la liste.', 409);
+            }
+            // le frais mensuel retient le mois noté et le dernier montant payé
+            q('UPDATE modeles SET dernier = ?, montant = ? WHERE id = ?', [$mois, $d['montant'], $modele]);
+        }
         q('INSERT INTO depenses (cle, objet, montant, payeur, partage, date, note, cree_par) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
             [$cle, ...array_values($d), current_user()['id']]);
         $id = (int)db()->lastInsertId();
         noter("a ajouté « {$d['objet']} », " . euros($d['montant']) . ' payés par ' . ucfirst($d['payeur']));
-        if (is_int($b['modele_id'] ?? null) && $mois) {
-            // le frais mensuel retient le mois noté et le dernier montant payé
-            q('UPDATE modeles SET dernier = ?, montant = ? WHERE id = ? AND dernier < ?', [$mois, $d['montant'], $b['modele_id'], $mois]);
-        } elseif (($b['mensuel'] ?? false) === true) {
+        if ($modele === null && ($b['mensuel'] ?? false) === true) {
             q('INSERT INTO modeles (objet, montant, payeur, partage, dernier) VALUES (?, ?, ?, ?, ?)',
                 [mb_substr($d['objet'], 0, 60), $d['montant'], $d['payeur'], $d['partage'], substr($d['date'] ?? date('Y-m-d'), 0, 7)]);
             noter("a créé le frais mensuel « {$d['objet']} », " . euros($d['montant']));

@@ -81,6 +81,7 @@ assert.equal((await papa.req('DELETE', `depenses/${id}`)).s, 200);
 assert.equal((await papa.req('POST', `depenses/${id}/restaurer`)).s, 200); ok('suppression annulable');
 const mod = e.modeles[0];
 await papa.req('POST', 'depenses', dep({ objet: 'Adoucisseur janvier', montant: 3300, modele_id: mod.id, mois: '2027-01' }));
+for (const mois of ['2027-01', '2027-03', '2099-12', null]) assert.equal((await m2.req('POST', 'depenses', dep({ modele_id: mod.id, mois }))).s, 409, mois);
 e = (await papa.req('GET', 'etat')).d; assert.equal(e.modeles[0].dernier, '2027-01'); assert.equal(e.modeles[0].montant, 3300); ok('frais mensuel : mois suivant et montant retenus');
 
 e = (await m2.req('GET', 'etat')).d;
@@ -119,6 +120,17 @@ assert.equal((await vieux.req('GET', 'etat')).s, 401); ok('déconnexion effectiv
 // Mot de passe oublié : même réponse dans tous les cas
 assert.deepEqual((await x.req('POST', 'mot-de-passe-oublie', { identifiant: 'inconnu' })).d, { ok: true });
 assert.deepEqual((await x.req('POST', 'mot-de-passe-oublie', { identifiant: 'fred' })).d, { ok: true }); ok('mot de passe oublié ne révèle pas les comptes');
+
+// Liens de réinitialisation : une seconde demande n'annule pas la première, l'usage de l'une annule l'autre
+{
+  const { execFileSync } = await import('node:child_process');
+  const php = (code) => execFileSync('php', ['-r', `require '${new URL('../app/bootstrap.php', import.meta.url).pathname}'; require '${new URL('../app/acces.php', import.meta.url).pathname}'; ${code}`]).toString();
+  const [a_, b_] = php("$u = (int)q('SELECT id FROM utilisateurs WHERE parent = \"maman\"')->fetchColumn(); echo acces_creer($u, 'mdp', 'x'), ' ', acces_creer($u, 'mdp', 'x');").split(' ').map((l) => l.split('/acces/')[1]);
+  assert.ok((await x.req('POST', 'acces/verifier', { jeton: a_ })).s === 200);
+  assert.equal((await new Client().req('POST', 'acces', { jeton: a_, nouveau: 'motdepasse3' })).s, 200);
+  assert.equal((await x.req('POST', 'acces/verifier', { jeton: b_ })).s, 410);
+  assert.equal((await m2.req('GET', 'etat')).s, 401); ok('réinitialisation : les liens reçus restent valables, puis tous annulés, et les sessions fermées');
+}
 
 // Force brute, en rafale simultanée
 const rafale = await Promise.all(Array.from({ length: 24 }, () => new Client().req('POST', 'login', { identifiant: 'fred', mot_de_passe: 'essai' })));

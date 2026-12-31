@@ -12,11 +12,16 @@ const MDP_MAX = 72; // au-delà, bcrypt ignore la fin
 const DUREE_MDP = 60;                  // minutes
 const DUREE_INVITATION = 60 * 24 * 7;  // 7 jours
 
-/** Crée le lien d'un compte. Les liens précédents ne marchent plus. */
+/**
+ * Crée le lien d'un compte. Une nouvelle invitation annule la précédente. Un lien de mot de passe
+ * oublié n'annule pas les autres : n'importe qui peut en demander un, il bloquerait le vrai titulaire.
+ */
 function acces_creer(int $uid, string $type, string $ip): string
 {
     $jeton = bin2hex(random_bytes(32));
-    acces_annuler($uid);
+    if ($type === 'invitation') {
+        acces_annuler($uid);
+    }
     q('INSERT INTO acces (utilisateur_id, type, empreinte, ip, expire_le) VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? MINUTE))',
         [$uid, $type, hash('sha256', $jeton), $ip, $type === 'invitation' ? DUREE_INVITATION : DUREE_MDP]);
     // après le # : le jeton n'apparaît pas dans les journaux du serveur web

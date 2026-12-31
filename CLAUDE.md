@@ -44,3 +44,9 @@ public/sw.php       service worker (version reprise de APP_VERSION)
 5. **Simplicité** : ni framework ni compilation. Interface en français, tutoiement, cibles de 44 px, une couleur par parent (`--papa`, `--maman`).
 6. Mot de passe perdu sans e-mail de secours : seul Frédéric peut dépanner, depuis phpMyAdmin (`UPDATE utilisateurs SET mot_de_passe = NULL WHERE parent = 'maman'`), puis « Créer le lien » dans l'appli.
 7. Hors ligne : dernière copie en lecture seule. Pas de file d'attente, pour ne jamais laisser croire qu'une dépense est partagée alors qu'elle ne l'est pas.
+
+## Audit de sécurité (31/12/2026, avant mise en ligne)
+
+- Relecture complète par une seule session (celle qui a écrit le code), méthode « diff review » du skill `security-audit`. Aucun défaut critique, élevé ou moyen ; 5 mineurs, corrigés dans la 1.0.0 : limite d'essais par bloc IPv6 /64, essai enregistré avant comptage, lien de réinitialisation qu'un tiers pouvait annuler, mois des frais mensuels vérifié, journal affiché sur 200 lignes.
+- Pas encore fait : relecture par des agents indépendants (environ 8), à lancer seulement si Frédéric le demande.
+- Limites connues et acceptées : 30 essais ratés bloquent la connexion d'un compte pendant 15 minutes (les appareils déjà connectés ne sont pas touchés) ; Frédéric administre le serveur et la base, donc il a techniquement accès à tout.
