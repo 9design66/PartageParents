@@ -90,11 +90,11 @@ Sans cette tâche, seuls les rappels manquent : les frais « ajoutés tout seuls
 ## Tester en local
 
 ```bash
-# base MariaDB/MySQL locale VIDE, puis config/config.php avec code_installation 'code-de-test-123', debug et alertes_test à true
-npm test
-PHP_CLI_SERVER_WORKERS=6 php -S 127.0.0.1:8080 -t public tools/dev-router.php
-npm run test:api
+tests/navigateur/preparer.sh vider   # crée la base et la configuration de test, puis lance http://127.0.0.1:8080
+npm test && npm run test:api
 ```
+
+Les autres scripts (parcours sur téléphone simulé, coupures de réseau, mise à jour) sont décrits dans `CLAUDE.md`.
 
 ## Sauvegardes
 

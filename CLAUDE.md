@@ -75,6 +75,32 @@ Frédéric est graphiste et refuse tout ce qui sent l'IA. Historique : aplat jau
 - Clés du site créées une seule fois, en base (`reglages`, clé `push`). Les perdre oblige chacun à réactiver ses alertes.
 - Le serveur n'appelle que les services de `HOTES_PUSH` (sinon un parent pourrait lui faire appeler n'importe quelle adresse).
 
+## Tester avant de pousser
+
+Tout part d'une copie de test locale, jamais du site en ligne. Il faut PHP, Node, MariaDB et Python avec Playwright (présents dans l'espace de travail de Claude).
+
+```bash
+tests/navigateur/preparer.sh vider        # base vide + serveur de test ; à relancer avant chaque script ci-dessous
+npm test && npm run test:api              # calculs, puis toutes les routes et la sécurité
+python3 tests/navigateur/parcours.py      # parcours complet à deux comptes, images dans tests/navigateur/captures/
+python3 tests/navigateur/reseau.py        # hors ligne, réseau faible, doublons
+python3 tests/navigateur/alertes.py       # activation des alertes
+tests/navigateur/mise-a-jour.sh <commit>  # ouvre une base de l'ancienne version avec la nouvelle : rien ne doit changer
+tests/navigateur/preparer.sh arreter
+```
+
+- `preparer.sh` vide la base : il refuse de démarrer si `config/config.php` n'est pas celui de la copie de test. Ne jamais affaiblir ce contrôle.
+- `npm run test:api` change le mot de passe et bloque des connexions : relancer `preparer.sh vider` ensuite.
+- Toujours regarder les captures : Frédéric juge d'abord à l'œil.
+- `tests/navigateur/pictos.py` dessine la planche des pictos, `tools/icone.py` les icônes de l'appli.
+- Maquettes de couleurs montrées à Frédéric : https://claude.ai/artifact/2ygggT4pWN7vgNyyE2TKXU (privé, « Tons A : prune » est celle retenue).
+
+## État au 01/01/2027
+
+- Version 1.4.0 en service. Jamais vérifié sur un vrai téléphone par Claude : bouton Partager, arrivée d'une alerte, rappel du mois, mode avion. Demander à Frédéric ce qu'il en est.
+- Deux tâches Cron attendues dans cPanel (voir README) : `git pull` toutes les 5 minutes, et `tools/quotidien.php` une fois par jour. Il n'a pas confirmé les avoir créées.
+- Aucune demande en attente.
+
 ## Travailler sur un signalement
 
 Frédéric utilise Menu → Signaler → « Partager ou copier la liste » et colle le texte dans une conversation (il ne veut pas voir le nom de Claude dans l'appli). Traiter chaque point, augmenter la version, compléter le CHANGELOG, tester, pousser sur `main`, puis le dire simplement.
@@ -90,7 +116,7 @@ Frédéric utilise Menu → Signaler → « Partager ou copier la liste » et co
 3. **Les deux parents ont exactement les mêmes droits.** Aucun ne peut réinitialiser ou lire le compte de l'autre.
    Toute écriture passe par `noter()` dans la même transaction : rien ne change sans que l'autre le voie.
    L'appli doit rester introuvable et fermée : pas d'inscription, deux comptes au maximum (`parent` unique en base), `noindex` partout, `install.php` en 404 après l'installation.
-4. **Mise en ligne** : augmenter `APP_VERSION`, compléter `CHANGELOG.md`, ajouter tout nouveau fichier JS ou CSS à `FICHIERS` dans `public/sw.php`. Pousser sur `main` = mettre en ligne : tester avant.
+4. **Mise en ligne** (dès que `public/`, `app/` ou `migrations/` change) : augmenter `APP_VERSION`, compléter `CHANGELOG.md`, ajouter tout nouveau fichier JS ou CSS à `FICHIERS` dans `public/sw.php`. Pousser sur `main` = mettre en ligne : tester avant.
 5. **Simplicité** : ni framework ni compilation. Interface en français, tutoiement, cibles de 44 px, une couleur par parent (`--bleu`, `--rose`).
 6. Mot de passe perdu sans e-mail de secours : seul Frédéric peut dépanner, depuis phpMyAdmin (`UPDATE utilisateurs SET mot_de_passe = NULL WHERE parent = 'maman'`), puis « Créer le lien » dans l'appli.
 7. Hors ligne : ajouter est possible, modifier et rembourser non. Une ligne en attente est montrée à part, **jamais dans le solde** : ne pas laisser croire qu'une dépense est partagée alors qu'elle ne l'est pas.
