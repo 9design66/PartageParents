@@ -10,7 +10,7 @@ const VERSION = <?= json_encode(APP_VERSION) ?>;
 const CACHE = 'tiagoparents-' + VERSION;
 const FICHIERS = [
   '/', '/index.html', '/css/app.css', '/manifest.webmanifest', '/fonts/archivo.woff2',
-  '/js/main.js', '/js/api.js', '/js/ui.js', '/js/calcul.js', '/js/compte.js', '/js/alertes.js', '/js/signaler.js', '/js/pictos.js',
+  '/js/main.js', '/js/api.js', '/js/ui.js', '/js/calcul.js', '/js/compte.js', '/js/alertes.js', '/js/signaler.js', '/js/pictos.js', '/js/attente.js',
   '/icons/ticket-192.png', '/icons/ticket-512.png', '/icons/ticket-alerte.png',
 ];
 

@@ -294,6 +294,18 @@ assert.equal((await papa.req('DELETE', 'reglements/1')).s, 409); ok('annulation 
   assert.match(execFileSync('php', [new URL('../tools/quotidien.php', import.meta.url).pathname]).toString(), /0 frais ajouté\(s\), 0 rappel\(s\) envoyé\(s\)/); ok('tâche quotidienne : se lance sans erreur, et ne répète rien');
 }
 
+// Renvoi d'une ligne notée hors ligne : même clé, une seule ligne, même supprimée entre-temps
+{
+  const d_ = dep({ objet: 'Hors ligne', partage: 'aucun', tous_les: 1 }), lire = async () => (await papa.req('GET', 'etat')).d;
+  const rep = await Promise.all([1, 2, 3, 4, 5].map(() => papa.req('POST', 'depenses', d_)));
+  assert.ok(rep.some((r) => r.s === 201) && rep.every((r) => r.s === 201 || r.s >= 500)); // jamais « refusée » : le téléphone réessaiera
+  const { s: s_, d: { id } } = await papa.req('POST', 'depenses', d_); assert.equal(s_, 201);
+  let x_ = await lire(); assert.equal(x_.depenses.filter((l) => l.objet === 'Hors ligne').length, 1); assert.equal(x_.modeles.filter((m_) => m_.objet === 'Hors ligne').length, 1);
+  await papa.req('DELETE', `depenses/${id}`); assert.equal((await papa.req('POST', 'depenses', d_)).s, 201);
+  x_ = await lire(); assert.ok(!x_.depenses.some((l) => l.objet === 'Hors ligne')); await papa.req('DELETE', `modeles/${x_.modeles.find((m_) => m_.objet === 'Hors ligne').id}`);
+  ok('ligne renvoyée cinq fois en même temps : enregistrée une seule fois');
+}
+
 // Export
 await papa.req('POST', 'depenses', dep({ objet: '=1+1', partage: 'aucun', montant: 0 }));
 const csv = (await papa.req('GET', 'export')).d; assert.match(csv, /'=1\+1/); assert.match(csv, /Coiffeur décembre/); ok('export CSV, formules neutralisées');

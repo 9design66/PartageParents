@@ -30,7 +30,7 @@ app/acces.php       liens à usage unique (invitation, mot de passe oublié)
 migrations/         structure et reprise du tableau ; appliquées une seule fois, dans l'ordre
 public/api.php      API JSON ; table $routes en bas du fichier
 public/install.php  premier compte ; demande code_installation, se bloque dès qu'un compte existe
-public/js/main.js   écran principal ; compte.js : connexion, liens, Mon compte ; alertes.js ; signaler.js ; pictos.js ; ui.js, api.js, calcul.js
+public/js/main.js   écran principal ; attente.js : lignes ajoutées sans réseau ; compte.js : connexion, liens, Mon compte ; alertes.js ; signaler.js ; pictos.js ; ui.js, api.js, calcul.js
 public/sw.php       service worker (version reprise de APP_VERSION), affiche les alertes
 ```
 
@@ -60,6 +60,13 @@ Frédéric est graphiste et refuse tout ce qui sent l'IA. Historique : aplat jau
 - **« Bien reçu »** : `recu_le` sur `reglements` et sur les lignes `versement`. Seul celui qui touche l'argent confirme (403 sinon) ; s'il l'a noté lui-même, c'est confirmé d'office. Ne change jamais le solde.
 - **« Pas d'accord »** : `depenses.desaccord_de` + table `messages`. Sur une ligne ouverte seulement. La ligne compte toujours dans le solde. Seul celui qui conteste peut clore ; un remboursement total clôt aussi. Proposé sur les lignes que l'autre a créées ou modifiées en dernier.
 
+## Hors ligne et réseau faible (depuis 1.4.0)
+
+- `public/js/attente.js` : les lignes ajoutées sans réseau (ou sans réponse en 6 s) sont gardées dans `localStorage` (`tiagoparents-attente-1`), par parent, et envoyées dans l'ordre par `vider()` après chaque chargement réussi. Essai toutes les 20 s tant que l'appli est à l'écran.
+- Pas de doublon : la ligne garde sa `cle`, que le serveur reconnaît (`depenses.cle` unique), même si la première réponse s'est perdue.
+- Refus 400 ou 409 : la ligne reste affichée avec la raison, jusqu'à « Retirer ». Session expirée : elle est gardée et part après la connexion. Se déconnecter est refusé tant qu'il en reste.
+- Ouverture : la copie s'affiche tout de suite, boutons compris, sans attendre le serveur ; un bandeau prévient au bout de 2,5 s. Ne pas remettre d'appel bloquant avant `rendre()` dans `demarrer()`.
+
 ## Alertes
 
 - **Rappel du mois** : `tools/quotidien.php`, lancé par une tâche Cron quotidienne (voir README), entre le 1er et le 7, une fois par parent (`utilisateurs.rappel`, `rappel_le`). `/api/nouveautes` renvoie `rappel` pendant 24 h ; `sw.php` ne l'affiche qu'une fois par téléphone.
@@ -86,7 +93,7 @@ Frédéric utilise Menu → Signaler → « Partager ou copier la liste » et co
 4. **Mise en ligne** : augmenter `APP_VERSION`, compléter `CHANGELOG.md`, ajouter tout nouveau fichier JS ou CSS à `FICHIERS` dans `public/sw.php`. Pousser sur `main` = mettre en ligne : tester avant.
 5. **Simplicité** : ni framework ni compilation. Interface en français, tutoiement, cibles de 44 px, une couleur par parent (`--bleu`, `--rose`).
 6. Mot de passe perdu sans e-mail de secours : seul Frédéric peut dépanner, depuis phpMyAdmin (`UPDATE utilisateurs SET mot_de_passe = NULL WHERE parent = 'maman'`), puis « Créer le lien » dans l'appli.
-7. Hors ligne : dernière copie en lecture seule. Pas de file d'attente, pour ne jamais laisser croire qu'une dépense est partagée alors qu'elle ne l'est pas.
+7. Hors ligne : ajouter est possible, modifier et rembourser non. Une ligne en attente est montrée à part, **jamais dans le solde** : ne pas laisser croire qu'une dépense est partagée alors qu'elle ne l'est pas.
 
 ## Audit de sécurité (31/12/2026, avant mise en ligne)
 

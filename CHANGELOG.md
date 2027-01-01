@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 1.4.0 (01/01/2027)
+
+- **Ajouter sans réseau** : la dépense est gardée sur le téléphone, affichée à part sous « Pas encore envoyé », sans compter dans le solde. Elle part toute seule quand l'appli est ouverte avec du réseau, sans doublon. « Noter » un frais régulier marche aussi.
+- **Réseau faible** : les boutons sont là dès l'ouverture, au lieu de manquer une quinzaine de secondes. Un bandeau prévient quand la mise à jour traîne.
+
 ## 1.3.1 (31/12/2026)
 
 - Nouvelle icône : un ticket coupé en deux, une moitié bleue et une moitié rose. Reprise sur l'écran de connexion et dans les alertes.

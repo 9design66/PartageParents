@@ -47,7 +47,8 @@ button:disabled{opacity:.5;cursor:default}
 .rangee{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin-top:12px}
 .recu{display:flex;align-items:center;gap:14px;justify-content:space-between}
 .recu+.recu{border-top:1px solid var(--filet);margin-top:14px;padding-top:14px}
-.recu .plein{flex:none}
+.recu .plein,.recu .texte{flex:none}.recu p{flex:1;overflow-wrap:anywhere}
+#attente .recu{align-items:flex-start;border-top:1px solid var(--filet);margin-top:12px;padding-top:12px}#attente .recu .texte{min-height:44px;margin-top:-8px}
 
 /* Les deux colonnes */
 #comptes{display:grid;grid-template-columns:1fr 1fr;color:var(--sur);max-width:860px;margin-inline:auto}

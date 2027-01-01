@@ -4,6 +4,7 @@ import { aujourdhui, autre, bilan, lireMontant, part, plusMois, revientA } from 
 import { $, NOM, cleUnique, enDate, enHeure, erreurDans, esc, eur, nomMois, saisie, surEnvoi, toast, typo } from './ui.js';
 import { CATEGORIES, deviner, pic, picto } from './pictos.js';
 import { connexion, fenetreCompte, jetonDuLien, ouvrirLien } from './compte.js';
+import * as attente from './attente.js';
 import * as alertes from './alertes.js';
 import * as signaler from './signaler.js';
 
@@ -13,7 +14,8 @@ const FREQUENCES = { 1: 'chaque mois', 2: 'tous les 2 mois', 3: 'chaque trimestr
 let S = null;            // données du serveur
 let ouvertes = [];       // lignes encore à régler
 let solde = bilan([]);
-let horsLigne = false;
+let horsLigne = false;   // le dernier appel au serveur a échoué
+let lent = false;        // il se fait attendre : ce qui est affiché peut dater
 let edition = null, modele = null, cle = null;
 
 // ---------- Données ----------
@@ -21,7 +23,13 @@ function garder() { try { localStorage.setItem(COPIE, JSON.stringify(S)); } catc
 function oublier() { S = null; try { localStorage.removeItem(COPIE); for (const v of ['', '-2']) localStorage.removeItem(`tiagoparents-etat${v}`); } catch { /* */ } }
 function copie() { try { const c = JSON.parse(localStorage.getItem(COPIE)); return c?.depenses && c.nouveautes && c.messages ? c : null; } catch { return null; } }
 
+function bandeau() {
+  const t = horsLigne ? 'Pas de réseau : voici la dernière copie. Tu peux quand même ajouter une dépense.' : lent ? 'Réseau lent : voici la dernière copie, mise à jour en cours.' : '';
+  if ($('hors-ligne').textContent !== t) $('hors-ligne').textContent = t;
+  $('hors-ligne').hidden = !t;
+}
 async function charger() {
+  const deja = horsLigne, minuterie = setTimeout(() => { lent = true; if (S) bandeau(); }, 2500);
   try {
     S = await api('GET', 'etat');
     horsLigne = false;
@@ -32,13 +40,30 @@ async function charger() {
     S = S || copie();
     horsLigne = true;
     if (!S) throw new Error('Pas de réseau, et aucune copie n’est encore enregistrée sur ce téléphone.');
+  } finally {
+    clearTimeout(minuterie);
+    lent = false;
+    if (S) bandeau();
   }
+  if (deja && horsLigne) return; // toujours coupé : rien de neuf à dessiner
   rendre();
+  if (!horsLigne) await vider();
+}
+/** Le réseau est là : ce qui attendait sur ce téléphone part maintenant */
+async function vider() {
+  if (!attente.aEnvoyer(moi()).length) return;
+  let n;
+  try { n = await attente.envoyer(moi()); } catch { return sortir(); }
+  if (!S) return;
+  if (!n) return rendre(); // refusée, ou nouvelle coupure
+  toast(n > 1 ? `${n} dépenses en attente envoyées` : 'La dépense en attente est envoyée');
+  await charger();
 }
 function sortir() {
   oublier();
   for (const d of document.querySelectorAll('dialog[open]')) d.close();
-  $('hors-ligne').hidden = true;
+  horsLigne = lent = false;
+  bandeau();
   navigator.clearAppBadge?.().catch(() => {});
   connexion(entrer);
 }
@@ -98,12 +123,24 @@ function aConfirmer() {
     <button type="button" class="plein" data-recu="${r.voie}/${+r.id}">Bien reçu</button></div>`).join('');
 }
 
+/** Notées sans réseau : montrées à part, jamais dans le solde tant que l'autre parent ne peut pas les voir */
+function enAttente() {
+  const l = attente.enAttente(moi()), partent = l.filter((a) => !a.refus).length;
+  $('attente').hidden = !l.length;
+  $('attente').innerHTML = !l.length ? '' : `<h2>${partent ? 'Pas encore envoyé' : 'Pas enregistré'}</h2>
+    ${partent ? `<p>${partent > 1 ? 'Ces lignes partiront toutes seules' : 'Cette ligne partira toute seule'} quand l’appli sera ouverte avec du réseau. En attendant, ${NOM[autre(moi())]} ne ${partent > 1 ? 'les' : 'la'} voit pas et le solde n’en tient pas compte.</p>` : ''}
+    ${l.map(({ corps: c, refus }) => `<div class="recu">${pic(picto(c))}<p><b>${esc(c.objet)}</b><br>${esc(`${eur(c.montant)} ${parQui(c)}`)}<br>${MODE[c.partage]}${refus ? `<br><b class="maman">Refusé :</b> ${esc(refus)}` : ''}</p>
+      <button type="button" class="texte" data-retirer="${esc(c.cle)}" aria-label="Retirer ${esc(c.objet)}">Retirer</button></div>`).join('')}
+    ${partent ? '<div class="rangee"><button type="button" id="b-envoyer">Envoyer maintenant</button></div>' : ''}`;
+}
+
 /** À noter à la main, ou ajouté tout seul */
 function frais(m) {
+  const note_ = attente.enAttente(moi()).some(({ corps: c }) => c.modele_id === m.id && c.mois === m.prochain);
   const mois = nomMois(m.prochain), an = m.prochain.slice(0, 4), quand = an === aujourdhui().slice(0, 4) ? mois : `${mois} ${an}`;
   return `<article class="mensuel"><span class="case c-${m.payeur}">${pic(picto(m))}</span><div><b>${esc(m.objet)}</b><p>${eur(m.montant)} ${FREQUENCES[m.tous_les]}<br>${m.type === 'recette' ? 'reçus' : 'payés'} par ${NOM[m.payeur]}</p>
     ${m.auto ? `<p>s’ajoute tout seul le 1er ${quand}</p>` : proche(m) ? '' : `<p>prochaine fois : ${quand}</p>`}</div>
-    ${m.auto ? '<span></span>' : `<button type="button" data-noter="${+m.id}">Noter${proche(m) ? ` ${mois}` : ''}</button>`}
+    ${m.auto ? '<span></span>' : note_ ? '<span class="gris">en attente</span>' : `<button type="button" data-noter="${+m.id}">Noter${proche(m) ? ` ${mois}` : ''}</button>`}
     <button type="button" class="texte" data-regulier="${+m.id}" aria-label="Modifier le frais régulier ${esc(m.objet)}">Modifier ou arrêter</button></article>`;
 }
 
@@ -115,24 +152,24 @@ function rendre() {
   $('porte').replaceChildren();
   $('appli').hidden = false;
   document.body.classList.remove('page-seule');
-  $('hors-ligne').hidden = !horsLigne;
+  bandeau();
   $('phrase').textContent = solde.montant ? quiDoit(solde.de, solde.montant) : 'Tout est réglé';
   calcul();
   $('b-calcul').hidden = !solde.papa && !solde.maman;
   if ($('b-calcul').hidden) $('calcul').hidden = true;
-  $('actions').hidden = horsLigne;
-  $('b-regle').hidden = !ouvertes.length;
+  $('b-regle').hidden = !ouvertes.length || horsLigne;
   for (const p of ['papa', 'maman']) {
     const l = ouvertes.filter((r) => revientA(r) === p);
     $(`l-${p}`).innerHTML = l.map(entree).join('') || '<p class="vide">Rien en attente</p>';
     $(`t-${p}`).innerHTML = `${p === moi() ? `${NOM[autre(p)]} te doit` : 'Tu lui dois'} <b>${eur(solde[p])}</b>`;
   }
   $('aide-t').hidden = horsLigne || !ouvertes.some((r) => r.type !== 'versement');
+  enAttente();
   aConfirmer();
   $('nouveau').hidden = !S.nouveautes.length || horsLigne;
   $('l-nouveau').innerHTML = S.nouveautes.map((n) => `<li>${n.parent ? `<b class="${n.parent}">${NOM[n.parent]}</b> ` : ''}${typo(n.texte)}</li>`).join('');
   (S.nouveautes.length ? navigator.setAppBadge?.(S.nouveautes.length) : navigator.clearAppBadge?.())?.catch(() => {});
-  $('mensuel').hidden = !S.modeles.length || horsLigne;
+  $('mensuel').hidden = !S.modeles.length;
   $('modeles').innerHTML = S.modeles.map(frais).join('');
   $('inviter').hidden = S.autre_actif || horsLigne;
   $('t-inviter').textContent = `${NOM[autre(moi())]} n’a pas encore son accès`;
@@ -246,17 +283,30 @@ surEnvoi($('f-depense'), async () => {
   if (!payeur) throw new Error(type === 'recette' ? 'Choisis qui a reçu l’argent.' : 'Choisis qui a payé.');
   if (!$('date').validity.valid) throw new Error('La date n’est pas valable.');
   const d = { type, objet, montant, payeur, partage, date: $('date').value || null, note: $('note').value, categorie: picChoisi };
+  let garde = false;
   try {
     if (edition) await api('PUT', `depenses/${edition.id}`, { ...d, version: edition.version });
-    else await api('POST', 'depenses', { ...d, cle, deja_vire: !$('z-vire').hidden && $('deja-vire').checked, ...(modele ? { modele_id: modele.id, mois: modele.mois } : { tous_les: +$('frequence').value, auto: $('auto').checked }) });
+    else garde = await ajouter({ ...d, cle, deja_vire: !$('z-vire').hidden && $('deja-vire').checked, ...(modele ? { modele_id: modele.id, mois: modele.mois } : { tous_les: +$('frequence').value, auto: $('auto').checked }) });
   } catch (e) {
     if (e.status === 409) await charger(); // l'autre parent vient de changer cette ligne : la liste est remise à jour
     throw e;
   }
   $('dlg-depense').close();
-  toast(edition ? 'Ligne modifiée' : type === 'recette' ? 'Argent reçu ajouté' : 'Dépense ajoutée');
-  await charger();
+  toast(garde ? 'Pas de réseau : gardé sur ce téléphone, ça partira tout seul' : edition ? 'Ligne modifiée' : type === 'recette' ? 'Argent reçu ajouté' : 'Dépense ajoutée');
+  if (garde) rendre();
+  charger().catch(panne); // sans attendre : on peut déjà noter la suivante
 });
+/** Envoie une nouvelle ligne, ou la garde sur le téléphone si le réseau manque (renvoie alors true) */
+async function ajouter(corps) {
+  if (!horsLigne) {
+    try { await api('POST', 'depenses', corps, { delai: 6000 }); return false; } catch (e) {
+      if (!(e instanceof ErreurReseau)) throw e; // refusée : la raison s'affiche dans la fiche
+      horsLigne = true;
+    }
+  }
+  attente.mettreEnAttente(moi(), corps);
+  return true;
+}
 
 const supprimer = (id) => agir(() => api('DELETE', `depenses/${id}`), 'Ligne supprimée', () => agir(() => api('POST', `depenses/${id}/restaurer`), 'Ligne remise'));
 $('b-suppr').onclick = async () => { if (await supprimer(edition.id)) $('dlg-depense').close(); };
@@ -449,7 +499,7 @@ duMenu('m-recap', recap);
 $('b-recap').onclick = recap;
 duMenu('m-signaler', enLigne(signaler.fenetreSignaler));
 duMenu('m-alertes', enLigne(() => alertes.fenetreAlertes(NOM[autre(moi())], S.utilisateur)));
-duMenu('m-compte', enLigne(() => fenetreCompte(S, sortir)));
+duMenu('m-compte', enLigne(() => fenetreCompte(S, sortir, () => attente.enAttente(moi()).length > 0)));
 signaler.brancher(() => S, charger, aCopier);
 alertes.brancher();
 $('b-ajout').onclick = nouvelle;
@@ -460,12 +510,24 @@ function modifier(r) {
   modele = null;
   ouvrirDepense(r, 'Modifier');
 }
+async function envoyerMaintenant(b) {
+  b.disabled = true;
+  await charger().catch(panne);
+  b.disabled = false;
+  if (horsLigne) toast('Toujours pas de réseau');
+}
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   const d = b.dataset, trouver = (l, id) => l.find((x) => x.id === +id);
   if ('fermer' in d) b.closest('dialog').close();
-  else if ((d.ligne || d.note || d.litige) && horsLigne) toast('Modification possible au retour du réseau');
+  else if (b.id === 'b-envoyer') envoyerMaintenant(b);
+  else if (d.retirer) {
+    const a = attente.enAttente(moi()).find((x) => x.corps.cle === d.retirer);
+    attente.retirer(d.retirer);
+    rendre();
+    toast('Ligne retirée, rien ne sera envoyé', () => { attente.mettreEnAttente(a.parent, a.corps); rendre(); });
+  } else if ((d.ligne || d.note || d.litige || d.regulier) && horsLigne) toast('Modification possible au retour du réseau');
   else if (d.ligne) {
     const r = trouver(ouvertes, d.ligne);
     if (r.type === 'versement') return ouvrirNote(r);
@@ -495,22 +557,28 @@ for (const e of document.querySelectorAll('[data-pic]')) e.innerHTML = pic(e.dat
 /** Après la connexion : données fraîches, alertes à jour, puis raccourci « Ajouter » éventuel */
 async function entrer() {
   await charger();
+  raccourci();
   if (!S || horsLigne) return;
   alertes.entretenir().catch(() => {});
   alertes.proposer(NOM[autre(moi())]).catch(() => {});
-  if (location.hash === '#/ajouter') { history.replaceState(null, '', '/'); nouvelle(); }
+}
+function raccourci() {
+  if (S && location.hash === '#/ajouter') { history.replaceState(null, '', '/'); nouvelle(); }
 }
 async function demarrer() {
   const jeton = jetonDuLien();
   if (jeton) return ouvrirLien(jeton, () => demarrer().catch(panne));
-  // une copie sur le téléphone : l'appli s'affiche tout de suite, puis se met à jour
   S = copie();
-  if (S) { horsLigne = true; rendre(); $('hors-ligne').hidden = true; }
-  try {
-    const me = await api('GET', 'me');
-    if (!me.utilisateur) return sortir();
-    setCsrf(me.csrf);
-  } catch (e) { if (!(e instanceof ErreurReseau)) throw e; }
+  const me = api('GET', 'me').then((m) => { setCsrf(m.csrf); return m; });
+  if (S) {
+    // une copie sur le téléphone : l'appli s'affiche tout de suite, boutons compris, puis se met à jour.
+    // Le serveur vérifie tout : agir sur une copie dépassée est refusé, jamais enregistré de travers.
+    me.catch(() => {});
+    rendre();
+    raccourci();
+  } else {
+    try { if (!(await me).utilisateur) return sortir(); } catch (e) { if (!(e instanceof ErreurReseau)) throw e; }
+  }
   await entrer();
 }
 function panne(e) {
@@ -529,6 +597,10 @@ const rafraichir = () => {
 };
 document.addEventListener('visibilitychange', rafraichir); // l'autre parent a pu ajouter une ligne
 window.addEventListener('online', rafraichir);
+// un réseau trop faible ne prévient pas quand il revient : on réessaie tant que l'appli est à l'écran
+setInterval(() => {
+  if (S && document.visibilityState === 'visible' && navigator.onLine && (horsLigne || attente.aEnvoyer(moi()).length)) charger().catch(() => {});
+}, 20000);
 window.addEventListener('hashchange', () => { if (/^#\/acces\//.test(location.hash)) demarrer().catch(panne); });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.php', { scope: '/' }).catch(() => {});

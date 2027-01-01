@@ -67,7 +67,7 @@ export async function ouvrirLien(jeton, apres) {
   });
 }
 
-export function fenetreCompte(S, quitter) {
+export function fenetreCompte(S, quitter, resteAEnvoyer) {
   const u = S.utilisateur, d = $('dlg-compte');
   $('compte').innerHTML = `<div class="tete"><h2 id="t-compte">${esc(NOM[u.parent])}</h2><button type="button" class="icone" data-fermer aria-label="Fermer">${pic('croix')}</button></div><p>Tu te connectes avec l’identifiant « ${esc(u.identifiant)} ».</p>
     <section><h3>E-mail de secours</h3><p class="gris">${u.email ? `Actuel : ${esc(u.email)}` : 'Aucun. Sans lui, un mot de passe oublié ne peut pas être récupéré.'}</p>
@@ -92,6 +92,7 @@ export function fenetreCompte(S, quitter) {
     toast('Mot de passe changé');
   });
   $('b-quitter').onclick = async () => {
+    if (resteAEnvoyer()) { d.close(); return toast('Une dépense n’est pas encore envoyée. Attends son envoi, ou retire-la, avant de te déconnecter.'); }
     try { await couper().catch(() => {}); await api('POST', 'logout'); d.close(); quitter(); } catch (e) { erreurDans(null, e.message); }
   };
   d.showModal();

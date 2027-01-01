@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="/css/app.css">
 </head>
 <body class="page-seule">
-<div id="hors-ligne" role="status" hidden>Pas de réseau. Voici la dernière copie, en lecture seule.</div>
+<div id="hors-ligne" role="status" hidden></div>
 
 <main id="porte"><span class="marque" aria-hidden="true"></span><h1>Suivi des dépenses partagées</h1><noscript>Cette appli a besoin de JavaScript.</noscript></main>
 
@@ -30,6 +30,7 @@
 </header>
 
 <main>
+<section class="marge avis" id="attente" hidden></section>
 <section class="marge avis" id="a-confirmer" hidden></section>
 <section class="marge avis" id="nouveau" hidden>
   <h2>Depuis ta dernière visite</h2><ul id="l-nouveau"></ul>
