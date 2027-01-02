@@ -50,7 +50,7 @@ Frédéric est graphiste et refuse tout ce qui sent l'IA. Historique : aplat jau
 ## Frais et aides réguliers
 
 - Table `modeles` : `tous_les` en mois (1, 2, 3, 6, 12) et `prochain` (AAAA-MM).
-- `auto = 0` : un parent touche « Noter », vérifie, enregistre ; `prochain` avance alors de `tous_les` mois. Le serveur refuse (409) un mois qui n'est pas celui attendu, pour éviter les doublons.
+- `auto = 0` : un parent touche « Ajouter janvier » (jamais « Noter » : Frédéric a demandé le même mot que le bouton du bas), vérifie, enregistre ; `prochain` avance alors de `tous_les` mois. Le serveur refuse (409) un mois qui n'est pas celui attendu, pour éviter les doublons.
 - `auto = 1` : la ligne se crée toute seule quand le mois arrive (`ajouter_auto()` dans `app/regulier.php`), à l'ouverture de l'appli ou par la tâche quotidienne. `cree_par` et l'auteur du journal valent alors `NULL`.
 - `dernier` et `mensuel` dans l'API ne servent qu'aux téléphones encore en version 1.1 : à retirer dans une prochaine version.
 - Quand la forme des données de `GET /api/etat` change, changer le numéro de `COPIE` dans `main.js`.
@@ -97,7 +97,7 @@ tests/navigateur/preparer.sh arreter
 
 ## État au 01/01/2027
 
-- Version 1.4.0 en service. Jamais vérifié sur un vrai téléphone par Claude : bouton Partager, arrivée d'une alerte, rappel du mois, mode avion. Demander à Frédéric ce qu'il en est.
+- Version 1.4.1 en service. Jamais vérifié sur un vrai téléphone par Claude : bouton Partager, arrivée d'une alerte, rappel du mois, mode avion. Demander à Frédéric ce qu'il en est.
 - Deux tâches Cron attendues dans cPanel (voir README) : `git pull` toutes les 5 minutes, et `tools/quotidien.php` une fois par jour. Il n'a pas confirmé les avoir créées.
 - Aucune demande en attente.
 

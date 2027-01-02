@@ -543,7 +543,7 @@ function r_depense_creer(): void
         if ($modele !== null) {
             $mod = is_int($modele) ? q('SELECT prochain, tous_les FROM modeles WHERE id = ? FOR UPDATE', [$modele])->fetch() : false;
             if (!$mod || ($b['mois'] ?? null) !== $mod['prochain']) {
-                fail('Ce mois est déjà noté, ou ce frais régulier a changé. Vérifie la liste.', 409);
+                fail('Ce mois est déjà ajouté, ou ce frais régulier a changé. Vérifie la liste.', 409);
             }
             // le frais régulier passe à la fois suivante et retient le dernier montant
             q('UPDATE modeles SET prochain = ?, montant = ?, categorie = ? WHERE id = ?', [plus_mois($mod['prochain'], (int)$mod['tous_les']), $d['montant'], $d['categorie'], $modele]);

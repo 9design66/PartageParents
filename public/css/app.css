@@ -84,6 +84,7 @@ button:disabled{opacity:.5;cursor:default}
 .mensuel p,.passee span{font-size:15px;line-height:1.3}
 .mensuel>button:not(.texte){background:var(--doux);border-color:var(--doux);color:var(--sur-doux);min-height:48px;padding-inline:15px;font-size:16px}
 .mensuel .texte{grid-column:2/-1;min-height:44px;font-size:15px;font-weight:500;color:var(--gris);justify-self:start}
+@media(max-width:379px){.mensuel>button:not(.texte){grid-column:2/-1;justify-self:start;margin-top:10px}}
 #archives{background:var(--pale);padding-block:6px;border-bottom:1px solid var(--filet)}
 #inviter,#proposer{border-block:1px solid var(--filet)}
 details+details{border-top:1px solid}

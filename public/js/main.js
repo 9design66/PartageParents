@@ -134,13 +134,13 @@ function enAttente() {
     ${partent ? '<div class="rangee"><button type="button" id="b-envoyer">Envoyer maintenant</button></div>' : ''}`;
 }
 
-/** À noter à la main, ou ajouté tout seul */
+/** À ajouter d'un geste, ou ajouté tout seul */
 function frais(m) {
   const note_ = attente.enAttente(moi()).some(({ corps: c }) => c.modele_id === m.id && c.mois === m.prochain);
   const mois = nomMois(m.prochain), an = m.prochain.slice(0, 4), quand = an === aujourdhui().slice(0, 4) ? mois : `${mois} ${an}`;
   return `<article class="mensuel"><span class="case c-${m.payeur}">${pic(picto(m))}</span><div><b>${esc(m.objet)}</b><p>${eur(m.montant)} ${FREQUENCES[m.tous_les]}<br>${m.type === 'recette' ? 'reçus' : 'payés'} par ${NOM[m.payeur]}</p>
     ${m.auto ? `<p>s’ajoute tout seul le 1er ${quand}</p>` : proche(m) ? '' : `<p>prochaine fois : ${quand}</p>`}</div>
-    ${m.auto ? '<span></span>' : note_ ? '<span class="gris">en attente</span>' : `<button type="button" data-noter="${+m.id}">Noter${proche(m) ? ` ${mois}` : ''}</button>`}
+    ${m.auto ? '<span></span>' : note_ ? '<span class="gris">en attente</span>' : `<button type="button" data-noter="${+m.id}" aria-label="Ajouter ${esc(m.objet)}, ${quand}">Ajouter${proche(m) ? ` ${mois}` : ''}</button>`}
     <button type="button" class="texte" data-regulier="${+m.id}" aria-label="Modifier le frais régulier ${esc(m.objet)}">Modifier ou arrêter</button></article>`;
 }
 
@@ -179,7 +179,7 @@ function rendre() {
   if ($('dlg-regler').open) aideRegler();
 }
 
-/** À noter ce mois-ci ou le mois prochain ? */
+/** À ajouter ce mois-ci ou le mois prochain ? */
 const proche = (m) => m.prochain <= plusMois(aujourdhui().slice(0, 7), 1);
 
 function histoire() {
@@ -540,7 +540,7 @@ document.addEventListener('click', (e) => {
     edition = null;
     modele = { id: m.id, mois };
     const quand = +m.tous_les === 12 ? mois.slice(0, 4) : nomMois(mois); // « Prime de rentrée 2027 », « Adoucisseur janvier »
-    ouvrirDepense({ ...m, objet: `${m.objet} ${quand}`, date: auj.startsWith(mois) ? auj : `${mois}-01` }, `Noter ${nomMois(mois)} ${mois.slice(0, 4)}`);
+    ouvrirDepense({ ...m, objet: `${m.objet} ${quand}`, date: auj.startsWith(mois) ? auj : `${mois}-01` }, `Ajouter ${nomMois(mois)} ${mois.slice(0, 4)}`);
   } else if (d.regulier) ouvrirModele(trouver(S.modeles, d.regulier));
   else if (d.annuler) {
     const n = S.depenses.filter((x) => x.reglement_id === +d.annuler).length;

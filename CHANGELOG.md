@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 1.4.1 (02/01/2027)
+
+- Frais réguliers : le bouton « Noter janvier » devient « Ajouter janvier », et le rappel du mois dit « À ajouter ». Le même mot partout.
+
 ## 1.4.0 (01/01/2027)
 
 - **Ajouter sans réseau** : la dépense est gardée sur le téléphone, affichée à part sous « Pas encore envoyé », sans compter dans le solde. Elle part toute seule quand l'appli est ouverte avec du réseau, sans doublon. « Noter » un frais régulier marche aussi.

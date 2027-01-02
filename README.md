@@ -83,7 +83,7 @@ cPanel → **Tâches Cron** → *Ajouter une nouvelle tâche*, « Une fois par j
 /usr/local/bin/php /home/design66/tiagoparents/tools/quotidien.php >> /home/design66/logs/maj-tiagoparents.log 2>&1
 ```
 
-Le 1er du mois, chaque parent qui a activé les alertes reçoit le solde et les frais à noter. Chacun peut couper le sien : Menu → *Alertes et rappel du mois*. Pour vérifier la commande, la lancer une fois dans le Terminal : elle affiche la date et ce qu'elle a fait.
+Le 1er du mois, chaque parent qui a activé les alertes reçoit le solde et les frais à ajouter. Chacun peut couper le sien : Menu → *Alertes et rappel du mois*. Pour vérifier la commande, la lancer une fois dans le Terminal : elle affiche la date et ce qu'elle a fait.
 
 Sans cette tâche, seuls les rappels manquent : les frais « ajoutés tout seuls » le sont aussi à l'ouverture de l'appli.
 

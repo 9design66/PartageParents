@@ -38,7 +38,7 @@ function ajouter_auto(): int
         // lignes bloquées : deux ouvertures au même instant n'ajoutent pas deux fois
         foreach (q('SELECT * FROM modeles WHERE auto = 1 AND prochain <= ? ORDER BY prochain, id FOR UPDATE', [$mois])->fetchAll() as $m) {
             for ($p = $m['prochain'], $i = 0; $p <= $mois && $i < 24; $p = plus_mois($p, (int)$m['tous_les']), $i++, $n++) {
-                // « Prime de rentrée 2027 », « Adoucisseur janvier » : comme quand on note à la main
+                // « Prime de rentrée 2027 », « Adoucisseur janvier » : comme quand on ajoute à la main
                 $objet = $m['objet'] . ' ' . ((int)$m['tous_les'] === 12 ? substr($p, 0, 4) : MOIS[(int)substr($p, 5) - 1]);
                 q('INSERT INTO depenses (cle, type, objet, montant, payeur, partage, date, categorie) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
                     [bin2hex(random_bytes(18)), $m['type'], $objet, $m['montant'], $m['payeur'], $m['partage'], "$p-01", $m['categorie']]);
@@ -60,7 +60,7 @@ function texte_rappel(string $parent): ?array
     }
     return [
         'titre' => !$s['montant'] ? 'Tout est réglé' : ($s['de'] === $parent ? 'Tu dois ' . euros($s['montant']) . ' à ' . ucfirst(autre($parent)) : ucfirst($s['de']) . ' te doit ' . euros($s['montant'])),
-        'texte' => $aNoter ? 'À noter ce mois-ci : ' . implode(', ', $aNoter) : 'Rappel du mois',
+        'texte' => $aNoter ? 'À ajouter ce mois-ci : ' . implode(', ', $aNoter) : 'Rappel du mois',
     ];
 }
 
